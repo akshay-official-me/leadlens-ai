@@ -31,7 +31,7 @@ export function validateLead(f: { name: string; email: string; body: string }): 
 export function validateReply(text: string): string | null {
   if (!text.trim()) return "The reply is empty.";
   if (text.length > 2000) return "The reply is too long (max 2000 characters).";
-  if (/\[calendar link\]/i.test(text)) return "Replace [calendar link] with a real scheduling link before approving.";
+  if (/\[\s*calendar\s+link\s*\]/i.test(text)) return "Replace [calendar link] with a real scheduling link before approving.";
   return null;
 }
 export function validateRecord(r: CrmRecord): string | null {

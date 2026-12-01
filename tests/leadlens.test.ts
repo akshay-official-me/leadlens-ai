@@ -67,7 +67,7 @@ describe("store and validation", () => {
     expect(validateLead({ name: "A", email: "a@b.co", body: "short" })).toMatch(/10/);
     expect(validateLead({ name: "A", email: "a@b.co", body: "long enough text" })).toBeNull();
   });
-  it("blocks approval of replies with placeholders or no text", () => { expect(validateReply("Hi [calendar link]")).toMatch(/calendar/); expect(validateReply("  ")).toMatch(/empty/); expect(validateReply("Hello")).toBeNull(); });
+  it("blocks approval of replies with placeholders or no text", () => { expect(validateReply("Hi [calendar link]")).toMatch(/calendar/); expect(validateReply("x [ Calendar  Link ]")).toMatch(/calendar/i); expect(validateReply("  ")).toMatch(/empty/); expect(validateReply("Hello")).toBeNull(); });
   it("validates CRM records", async () => { const r = (await runAgent(lead("L-01"), heuristicDeps, "demo")).record; expect(validateRecord(r)).toBeNull(); expect(validateRecord({ ...r, stage: "Won" })).toMatch(/stage/i); expect(validateRecord({ ...r, nextStep: "x" })).toMatch(/Next step/); });
 });
 describe("impact example", () => {

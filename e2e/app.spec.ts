@@ -11,7 +11,7 @@ test("value in 30s: lead → score reasons → approve both gates → export", a
   for (const t of ["enrich", "score", "draft_reply", "crm_record"]) await expect(trace).toContainText(t);
   await expect(trace).toContainText("sample data, no web lookup");
   await expect(page.getByText("template, not an LLM").first()).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Score", exact: true }).locator("..").getByText("Hot")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Score\b/ }).locator("..").getByText("Hot")).toBeVisible();
   // nothing is written before approval
   await page.getByRole("tab", { name: "CRM export" }).click();
   await expect(page.getByText("Nothing approved yet")).toBeVisible();
@@ -61,6 +61,7 @@ test("editing the CRM record is validated and rejecting writes nothing", async (
 });
 
 test("custom lead: validation, XSS-safe rendering", async ({ page }) => {
+  await page.getByText("Add your own lead").click();
   await page.getByRole("button", { name: "Score this lead" }).click();
   await expect(page.locator("main [role=alert]")).toContainText("name");
   await page.getByLabel("Name", { exact: true }).fill("<img src=x onerror=alert(1)>");
@@ -100,4 +101,27 @@ test("first lead is above the fold at 1280x720", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await open(page, "L-01");
   expect((await page.getByRole("heading", { name: /Priya Anand/ }).boundingBox())!.y).toBeLessThan(720);
+});
+
+test("first paint: the top-ranked lead is already scored and the hero matches real data", async ({ page }) => {
+  await expect(page.getByRole("list", { name: "Agent steps" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Score 100 out of 100" })).toBeVisible();
+  const hero = page.getByRole("list", { name: "Ranked sample leads" });
+  await expect(hero.locator("li").first()).toContainText("100");
+  await expect(page.locator("section.hero")).not.toContainText("82");
+});
+
+test("placeholder gate tolerates spacing and case", async ({ page }) => {
+  await page.getByLabel("Draft reply (editable)").fill("Hi, book here: [ Calendar   Link ]");
+  await page.getByRole("button", { name: "Approve reply" }).click();
+  await expect(page.locator("main [role=alert]")).toContainText("calendar link");
+});
+
+test("360px: selecting a lead brings the detail into view", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.getByRole("button", { name: /^L-04 / }).click();
+  const detail = page.getByRole("heading", { name: /^Score\b/ });
+  await expect(detail).toBeVisible();
+  await expect.poll(async () => detail.evaluate((e) => e.getBoundingClientRect().top), { timeout: 4000 }).toBeLessThan(800);
+  await expect.poll(async () => detail.evaluate((e) => e.getBoundingClientRect().top), { timeout: 4000 }).toBeGreaterThan(-200);
 });
