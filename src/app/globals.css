@@ -1,0 +1,35 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* LeadLens identity: warm paper, charcoal ink, vermilion signal. Dark is its own warm-charcoal design, not an inversion. */
+:root {
+  --background: #f4efe7; --foreground: #1d1b18; --muted: #e9e2d6; --muted-foreground: #5b5449;
+  --card: #fcfaf6; --border: #d6cdbd; --primary: #b23a1b; --primary-foreground: #fffaf6;
+  --accent: #1f5f8b; --ring: #b23a1b; --ok: #1d6b45; --bad: #a01c3c; --warm: #8a5a00;
+}
+.dark {
+  --background: #14110e; --foreground: #efe8dc; --muted: #211c17; --muted-foreground: #b3a894;
+  --card: #1b1713; --border: #382f26; --primary: #ff8c63; --primary-foreground: #1a0d07;
+  --accent: #7ab8e6; --ring: #ff8c63; --ok: #7bd1a0; --bad: #ff8fa6; --warm: #e8b64e;
+}
+@theme inline {
+  --color-background: var(--background); --color-foreground: var(--foreground); --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
+  --color-card: var(--card); --color-border: var(--border); --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent); --color-ring: var(--ring); --color-ok: var(--ok); --color-bad: var(--bad); --color-warm: var(--warm);
+  --font-sans: var(--font-hanken), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jb-mono), ui-monospace, monospace;
+}
+body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); }
+h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0.01em; }
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+button, a, input, textarea, select { transition: background-color 160ms ease, border-color 160ms ease, opacity 160ms ease, transform 160ms ease; }
+button:not(:disabled):active { transform: translateY(1px); }
+/* signal grid texture for the hero */
+.signal { background-image: radial-gradient(color-mix(in oklab, var(--foreground) 14%, transparent) 1px, transparent 1.2px); background-size: 18px 18px; }
+@keyframes rise { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+@keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.rise { animation: rise 200ms ease-out both; }
+.meter { transform-origin: left; animation: grow 240ms ease-out both; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
