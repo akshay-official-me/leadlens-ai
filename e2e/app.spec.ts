@@ -420,3 +420,36 @@ test("viewer is not offered adding a lead; old saved data is removed", async ({ 
   await expect(page.getByRole("option", { name: /Add a lead/ })).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem("leadlens:v1"))).toBeNull();
 });
+
+test("closing the own-model panel mid-run still shows the replace question", async ({ page }) => {
+  let release!: () => void;
+  await mockModel(page, new Promise<void>((r) => { release = r; }));
+  await signIn(page);
+  await lead(page, "L-01");
+  const box = page.getByLabel("Draft reply (editable)");
+  await ownKey(page);
+  await page.getByRole("button", { name: "Run with my model" }).click();
+  await expect(page.getByText("Drafting with your model")).toBeVisible();
+  await box.fill("Typed while waiting");
+  await page.getByText("Draft with your own model").click(); // close the panel
+  release();
+  await expect(replaceDialog(page)).toBeVisible();
+  await replaceDialog(page).getByRole("button", { name: "Keep my reply" }).click();
+  await expect(replaceDialog(page)).toBeHidden();
+  await box.fill("Page still responds");
+  await expect(box).toHaveValue("Page still responds");
+});
+
+test("a damaged evidence quote does not show the error screen or lose edits", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await signIn(page);
+  await lead(page, "L-01");
+  const box = page.getByLabel("Draft reply (editable)");
+  await box.fill("My edited reply");
+  await page.evaluate((k) => { const s = JSON.parse(localStorage.getItem(k)!); s.leads["L-01"].run.score.intent.items[0].quote = 42; localStorage.setItem(k, JSON.stringify(s)); }, KEY);
+  await page.reload();
+  await expect(page.getByRole("list", { name: "Agent steps" })).toBeVisible();
+  await expect(box).toHaveValue("My edited reply");
+  expect(errors).toEqual([]);
+});

@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Badge, Button, Card, Dialog, Empty, ErrorBox, Field, inputCls } from "@/components/kit/ui";
 import { CheckIcon, FormIcon, Icon, MailIcon, ScoreDial } from "@/components/kit/icons";
 import { AIModePanel } from "@/components/kit/ai-mode-panel";
@@ -272,7 +273,8 @@ function LiveRun({ l, edit }: { l: LeadRec; edit: boolean }) {
       {err && <ErrorBox onRetry={start}>{err}</ErrorBox>}
       {busy ? <div className="flex items-center gap-2"><p role="status" className="text-sm">Drafting with your model</p><Button variant="outline" onClick={() => { ctl.current?.abort(); setBusy(false); }}>Cancel</Button></div>
         : <Button disabled={!edit || isFrozen(l) || l.run.reply === null} onClick={start}>Run with my model</Button>}
-      <ReplaceDialog open={!!ask} onKeep={() => setAsk(null)} onReplace={replace} />
+      {/* Outside the collapsible panel: a modal inside a closed panel is invisible and still blocks the page. */}
+      {createPortal(<ReplaceDialog open={!!ask} onKeep={() => setAsk(null)} onReplace={replace} />, document.body)}
     </div>
   );
 }
