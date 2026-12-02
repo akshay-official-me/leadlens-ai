@@ -1,3 +1,52 @@
+# QA: leadlens-ai 034e479, third pass (2 Dec 2026, QA & Security Engineer)
+
+**Verdict: PASS.** Items 13-16 are fixed on live. No blocker; two minor defects remain (17, 18).
+**Design review: no generic AI look: PASS.** Live https://leadlens-ai.pages.dev; the JS chunks referenced by the landing page (8) and the lead page (11) match a clean-clone build of 034e479 byte for byte.
+
+## Items 13-16 on live
+| # | Item | Result |
+|---|---|---|
+| 13 | Hand-written reply replaced without warning | **FIXED**, details below. |
+| 14 | Palette reset test race | **FIXED.** 8/8 repeats, and passed in 3 full live runs. |
+| 15 | 360px chart opens at oldest days | **FIXED.** Opens scrolled fully right; newest point and series labels visible. |
+| 16 | Undo says "Undone" when leads were skipped | **FIXED.** Apply rules, reject one changed lead in a second tab, Undo: "Undone, except newer changes on 1 lead, which were kept." Rejection kept, rules restored. |
+
+### Item 13 (own model mocked at api.openai.com)
+| Case | Result |
+|---|---|
+| Regenerate on a hand-written reply | Asks first. Esc, Keep, and Enter on the default focus (Close) keep the text. Replace then Undo restores it; survives reload. Unedited drafts regenerate without asking, with Undo. |
+| Own-model run on a hand-written reply | Asks before anything is sent (0 requests). Keep sends nothing; Replace then Undo restores the text. |
+| Text typed while the model drafts | Asks when the answer arrives; Keep and Esc keep it; Replace then Undo restores it. Typing more after agreeing asks again. Typing in a second tab also asks. |
+| Message changed mid-run (no automated test) | Draft untouched, "The message changed while the model was drafting" with Try again; retry works, and asks first if the reply was hand-written. |
+| Decided, left the page, or 401 mid-run | Rejection kept with a notice; leaving cancels and keeps the draft; retry after 401 asks again. |
+| Undo after typing on the new draft | Newer text kept, and the toast says so. |
+
+## Open, minor (not blocking)
+| # | Finding | File and suggested fix |
+|---|---|---|
+| 17 | **Invisible dialog freezes the lead page.** Own key: Run with my model, type in the reply, close "Draft with your own model" before the answer arrives. The confirm opens as a modal inside the closed panel (0 x 0), so nothing can be clicked or tapped. Esc recovers on a keyboard; on a phone only a reload. No text is lost. Reproduced at 1280 and 360 (`docs/design-review/qa5-defect17-invisible-dialog-360.png`). Not blocking: needs three steps in own-key mode and loses nothing, but fix it next. | `src/components/app/pages/lead.tsx`: render `LiveRun`'s `ReplaceDialog` outside the `<details>` (portal or lift the state), or open the panel when `ask` is set. Add an e2e step that closes the panel mid-run. |
+| 18 | **Damaged evidence quote shows the error screen** (carried over). A non-string `quote` in saved data breaks that lead's page. | `src/lib/db.ts` `part()`: also require `i.quote === undefined \|\| typeof i.quote === "string"`, so the bad row is dropped like other damaged rows. |
+
+**Why 18 is not blocking:** the app only writes string quotes, so it takes hand-edited or externally damaged storage. It is contained to that lead's page (another lead, overview, queue, history, analytics, activity and settings render), nothing executes or leaks, and Reset demo data on the error screen recovers (verified). The cost: Try again cannot help, and Reset discards the visitor's demo edits.
+
+## Regression pass
+| Area | Result |
+|---|---|
+| Clean clone | `npm ci`, build, lint, `tsc`, 50 unit, 32/32 Playwright locally (incl. 4 axe): pass. `npm audit` 0. (`NODE_ENV` unset.) |
+| Live Playwright | 32/32 in each of 3 runs (2 workers), axe included. |
+| 360 / 1280, light and dark | Landing, sign-in, app routes and the new dialog: no horizontal overflow, no console errors. |
+| Security | CSP, nosniff, DENY, referrer policy, 404 on live. No external requests in the demo walk. Own key not in local or session storage after a run. No key-like strings in the tree or new commits. Only `dangerouslySetInnerHTML` is the theme script. |
+| Not re-run by hand | CSV, share page and BYOK markup checks: that code is unchanged since 7c77404; covered only as far as the test suites go. |
+
+## Design review: no generic AI look: PASS
+- Fresh screenshots of 034e479: `docs/design-review/qa5-{1-landing,2-queue,3-lead,4-analytics,5-replace}-{light,dark}-{1280,360}.png` (checked as contact sheets).
+- Graphite and lime identity and type system unchanged; the new confirm dialog uses them, with plain, specific wording.
+
+## Not verified
+Own-key drafting against a real provider (mock only); Firefox and WebKit; Lighthouse; screen reader; real print output and PDF; competitor facts in `research/COMPETITORS.md`. The developer's saved screenshots were not compared (the qa5 set is current).
+
+---
+
 # QA: leadlens-ai 7c77404, re-test of the eb4ac21 FAIL (2 Dec 2026, QA & Security Engineer)
 
 **Verdict: FAIL.** All 12 reported items are fixed on live. One blocker remains (13): a hand-written reply is still silently lost on Regenerate and on an own-model run.
