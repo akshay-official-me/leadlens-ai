@@ -1,4 +1,7 @@
 "use client";
+import { useRouter } from "next/navigation";
+import { Button, Dialog } from "@/components/kit/ui";
+import { resetDb } from "@/lib/use-db";
 import type { Score } from "@/lib/score";
 import { Badge } from "@/components/kit/ui";
 import { me, allowed } from "@/lib/db";
@@ -24,6 +27,15 @@ export function ScoreBar({ s, className = "" }: { s: Score; className?: string }
 }
 export const BarKey = () => <p className="num flex flex-wrap gap-x-4 text-[11px] text-muted-foreground"><span><b className="text-primary">■</b> fit</span><span><b className="text-accent">■</b> intent</span><span><b className="text-warm">■</b> urgency</span></p>;
 
+export function ResetDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const router = useRouter();
+  return (
+    <Dialog open={open} onClose={onClose} title="Reset the demo workspace?">
+      <p className="text-sm">This cannot be undone.</p>
+      <div className="mt-4 flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="danger" onClick={() => { resetDb(); router.replace("/signin/"); }}>Reset</Button></div>
+    </Dialog>
+  );
+}
 export function RoleNote({ need }: { need: "edit" | "admin" }) {
   const { s } = useWorkspace();
   const ok = need === "admin" ? me(s)?.role === "admin" : allowed(s, "edit");

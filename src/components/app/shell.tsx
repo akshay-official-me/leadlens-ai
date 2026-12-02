@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { resetDb, useDb } from "@/lib/use-db";
+import { useDb } from "@/lib/use-db";
 import { ROLE_LABEL, allowed, me, nowMs, type Member, type State } from "@/lib/db";
 import { defaultFilters, filterLeads, span } from "@/lib/queue";
 import { cn } from "@/lib/cn";
@@ -11,6 +11,7 @@ import { ThemeToggle } from "@/components/kit/theme-toggle";
 import { Dialog, Skeleton } from "@/components/kit/ui";
 import { ToastProvider, useToast } from "@/components/kit/toast";
 import { WorkspaceCtx } from "./workspace";
+import { ResetDialog } from "./parts";
 
 const NAV = [
   { href: "/app/", label: "Overview", icon: "home" },
@@ -43,6 +44,7 @@ function Inner({ children }: { children: ReactNode }) {
   const [bellAt, setBellAt] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);
   const [help, setHelp] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [tick, setTick] = useState(0);
   // Menus remember the page they were opened on, so any navigation closes them.
   const navOpen = navAt === path, bell = bellAt === path;
@@ -101,12 +103,7 @@ function Inner({ children }: { children: ReactNode }) {
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-md focus:bg-card focus:px-4 focus:py-2">Skip to content</a>
       <div className="flex min-h-screen">
         <aside className="sticky top-0 hidden h-screen w-60 shrink-0 border-r border-border bg-sidebar lg:block">{sidebar}</aside>
-        {navOpen && (
-          <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
-            <button className="absolute inset-0 bg-black/50" aria-label="Close navigation" onClick={() => setNavAt(null)} />
-            <div className="slidein absolute inset-y-0 left-0 w-72 max-w-[85%] bg-sidebar shadow-xl">{sidebar}</div>
-          </div>
-        )}
+        <NavDrawer open={navOpen} onClose={() => setNavAt(null)}>{sidebar}</NavDrawer>
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="sticky top-0 z-30 flex min-h-14 items-center gap-2 border-b border-border bg-background px-3 sm:px-5">
             <button className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border bg-card lg:hidden" aria-label="Open navigation" onClick={() => setNavAt(path)}><Icon name="menu" /></button>
@@ -137,7 +134,8 @@ function Inner({ children }: { children: ReactNode }) {
           <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-3 py-6 sm:px-6" tabIndex={-1}>{children}</main>
         </div>
       </div>
-      <Palette open={palette} onClose={() => setPalette(false)} s={s} />
+      <Palette open={palette} onClose={() => setPalette(false)} s={s} onReset={() => setResetting(true)} />
+      <ResetDialog open={resetting} onClose={() => setResetting(false)} />
       <Dialog open={help} onClose={() => setHelp(false)} title="Keyboard shortcuts">
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
           {[["⌘K / Ctrl K", "Command palette: jump anywhere, find a lead"], ["?", "This list"], ["j / k", "Next / previous lead in the queue"], ["Enter", "Open the focused lead"], ["/", "Focus the queue search"], ["Esc", "Close dialogs and menus"]].map(([k, v]) => (
@@ -146,6 +144,32 @@ function Inner({ children }: { children: ReactNode }) {
         </dl>
       </Dialog>
     </WorkspaceCtx.Provider>
+  );
+}
+
+/** A native modal dialog: focus moves in, stays in, and returns to the menu button on close. */
+function NavDrawer({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) { d.showModal(); d.querySelector("a")?.focus(); }
+    if (!open && d.open) d.close();
+  }, [open]);
+  useEffect(() => {
+    const wide = window.matchMedia("(min-width: 1024px)");
+    const h = () => { if (wide.matches) ref.current?.close(); };
+    wide.addEventListener("change", h);
+    return () => wide.removeEventListener("change", h);
+  }, []);
+  return (
+    <dialog ref={ref} onClose={onClose} onClick={(e) => { if (e.target === ref.current) onClose(); }} aria-label="Navigation"
+      className="m-0 h-dvh max-h-none w-72 max-w-[85%] bg-sidebar p-0 text-foreground shadow-xl backdrop:bg-black/50 lg:hidden">
+      {open && <div className="slidein flex h-full flex-col">
+        <button className="min-h-11 min-w-11 self-end px-3 text-xl" aria-label="Close navigation" onClick={onClose}>×</button>
+        <div className="min-h-0 flex-1">{children}</div>
+      </div>}
+    </dialog>
   );
 }
 
@@ -200,11 +224,12 @@ function NoticePanel({ s, update, now, close }: { s: State; update: (f: (s: Stat
 }
 
 type Cmd = { id: string; label: string; hint: string; run: () => void };
-function Palette({ open, onClose, s }: { open: boolean; onClose: () => void; s: State }) {
-  return <Dialog open={open} onClose={onClose} title="Command palette"><PaletteBody onClose={onClose} s={s} /></Dialog>;
+type PaletteProps = { onClose: () => void; s: State; onReset: () => void };
+function Palette({ open, ...p }: PaletteProps & { open: boolean }) {
+  return <Dialog open={open} onClose={p.onClose} title="Command palette"><PaletteBody {...p} /></Dialog>;
 }
 /** Mounted only while the dialog is open, so the query resets each time. */
-function PaletteBody({ onClose, s }: { onClose: () => void; s: State }) {
+function PaletteBody({ onClose, s, onReset }: PaletteProps) {
   const router = useRouter();
   const toast = useToast();
   const [q, setQ] = useState("");
@@ -214,9 +239,9 @@ function PaletteBody({ onClose, s }: { onClose: () => void; s: State }) {
   const go = (href: string) => () => router.push(href);
   const cmds: Cmd[] = [
     ...[...NAV, ...NAV2].map((n) => ({ id: n.href, label: `Go to ${n.label}`, hint: "Page", run: go(n.href) })),
-    { id: "new", label: "Add a lead", hint: "Action", run: go("/app/queue/?new=1") },
+    ...(allowed(s, "edit") ? [{ id: "new", label: "Add a lead", hint: "Action", run: go("/app/queue/?new=1") }] : []),
     { id: "theme", label: "Toggle light / dark", hint: "Action", run: () => { const d = !document.documentElement.classList.contains("dark"); document.documentElement.classList.toggle("dark", d); try { localStorage.setItem("theme", d ? "dark" : "light"); } catch { /* private mode */ } } },
-    { id: "reset", label: "Reset demo data", hint: "Action", run: () => { if (allowed(s, "reset")) { resetDb(); router.replace("/signin/"); } else toast("Only an admin can reset the workspace.", { tone: "bad" }); } },
+    { id: "reset", label: "Reset demo data", hint: "Action", run: () => { if (allowed(s, "reset")) onReset(); else toast("Only an admin can reset the workspace.", { tone: "bad" }); } },
     ...s.order.map((id) => s.leads[id]).map((l) => ({ id: l.id, label: `${l.id} · ${l.name} · ${l.subject}`, hint: `${l.run.score.tier} ${l.run.score.total}`, run: go(`/app/lead/?id=${encodeURIComponent(l.id)}`) })),
   ];
   const t = q.trim().toLowerCase();

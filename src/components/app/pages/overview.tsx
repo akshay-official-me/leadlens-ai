@@ -4,7 +4,7 @@ import { Badge, Button, Card, Empty, PageHeader } from "@/components/kit/ui";
 import { Stat } from "@/components/kit/charts";
 import { Icon } from "@/components/kit/icons";
 import { analytics } from "@/lib/analytics";
-import { me } from "@/lib/db";
+import { allowed, me } from "@/lib/db";
 import { TARGET_H, defaultFilters, filterLeads } from "@/lib/queue";
 import { BarKey, ScoreBar, SlaBadge, TierBadge } from "../parts";
 import { useWorkspace } from "../workspace";
@@ -23,7 +23,7 @@ export function Overview() {
   const done = STEPS.filter((x) => s.onboarding.steps[x.id]).length;
   return (
     <>
-      <PageHeader title={`Good to see you, ${me(s)!.name.split(" ")[0]}`} sub="Sample workspace for a fictional agency. Counts come from the leads saved in this browser." actions={<Link href="/app/queue/?new=1" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground"><Icon name="plus" size={16} />Add a lead</Link>} />
+      <PageHeader title={`Good to see you, ${me(s)!.name.split(" ")[0]}`} sub="Sample workspace for a fictional agency. Counts come from the leads saved in this browser." actions={allowed(s, "edit") ? <Link href="/app/queue/?new=1" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground"><Icon name="plus" size={16} />Add a lead</Link> : undefined} />
       {!s.onboarding.dismissed && (
         <Card className="rise mb-5 border-primary/40">
           <div className="flex flex-wrap items-center justify-between gap-2"><h2>First run: {done} of {STEPS.length} done</h2><Button size="sm" variant="ghost" onClick={() => update((x) => ({ ...x, onboarding: { ...x.onboarding, dismissed: true } }))}>Hide guide</Button></div>

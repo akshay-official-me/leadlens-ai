@@ -1,19 +1,16 @@
 "use client";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button, Card, Dialog, Field, PageHeader, inputCls } from "@/components/kit/ui";
+import { Button, Card, Field, PageHeader, inputCls } from "@/components/kit/ui";
 import { AIModePanel } from "@/components/kit/ai-mode-panel";
 import { saveSettings } from "@/lib/actions";
 import { SAMPLE_LINK } from "@/lib/data";
 import { allowed } from "@/lib/db";
-import { resetDb } from "@/lib/use-db";
-import { RoleNote } from "../parts";
+import { ResetDialog, RoleNote } from "../parts";
 import { useAct, useWorkspace } from "../workspace";
 
 export function SettingsPage() {
   const { s, update } = useWorkspace();
   const act = useAct();
-  const router = useRouter();
   const edit = allowed(s, "edit"), canReset = allowed(s, "reset");
   const [f, setF] = useState(s.settings);
   const [confirm, setConfirm] = useState(false);
@@ -44,10 +41,7 @@ export function SettingsPage() {
           </Card>
         </div>
       </div>
-      <Dialog open={confirm} onClose={() => setConfirm(false)} title="Reset the demo workspace?">
-        <p className="text-sm">This cannot be undone.</p>
-        <div className="mt-4 flex justify-end gap-2"><Button variant="ghost" onClick={() => setConfirm(false)}>Cancel</Button><Button variant="danger" onClick={() => { resetDb(); router.replace("/signin/"); }}>Reset</Button></div>
-      </Dialog>
+      <ResetDialog open={confirm} onClose={() => setConfirm(false)} />
     </>
   );
 }
