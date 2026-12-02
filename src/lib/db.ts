@@ -57,6 +57,11 @@ function validLead(l: unknown): l is LeadRec {
 function validRules(r: unknown): r is Rules {
   return obj(r) && Array.isArray(r.industries) && Array.isArray(r.regions) && ["minEmployees", "maxEmployees", "minBudgetUsd", "hotAt", "warmAt"].every((k) => Number.isFinite(r[k]));
 }
+/** A damaged evidence quote only loses its highlight: the lead, and the edits made on it, are kept. */
+function repairQuotes(l: unknown) {
+  const score = obj(l) && obj(l.run) && obj(l.run.score) ? l.run.score : {};
+  for (const p of [score.fit, score.intent, score.urgency]) if (obj(p) && Array.isArray(p.items)) for (const i of p.items) if (obj(i) && typeof i.quote !== "string") delete i.quote;
+}
 const list = <T,>(v: unknown, ok: (x: Obj) => boolean): T[] => (Array.isArray(v) ? (v.filter((x) => obj(x) && ok(x)) as T[]) : []);
 
 /** Reads saved state defensively: damaged storage falls back to an empty workspace and bad rows are dropped. */
@@ -66,6 +71,7 @@ export function parseState(raw: string | null): State {
   try {
     const j = JSON.parse(raw);
     if (!obj(j) || j.v !== 3 || !obj(j.leads) || !Array.isArray(j.order)) return base;
+    Object.values(j.leads).forEach(repairQuotes);
     const leads = Object.fromEntries(Object.entries(j.leads).filter(([k, v]) => validLead(v) && v.id === k)) as Record<string, LeadRec>;
     const members = list<Member>(j.members, (m) => strs(m, ["id", "name", "email", "role", "status"]));
     if (!members.length || !Object.keys(leads).length) return base;

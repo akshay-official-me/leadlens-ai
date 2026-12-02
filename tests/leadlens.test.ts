@@ -82,6 +82,14 @@ describe("storage and validation", () => {
     expect(p.order).not.toContain("ghost"); expect(p.order).not.toContain("L-01"); expect(p.notices).toEqual([]); expect(p.rules).toEqual(DEFAULT_RULES);
     expect(() => analytics(p, Date.parse("2026-12-01T14:00:00Z"))).not.toThrow();
   });
+  it("repairs a damaged evidence quote and keeps the lead and its edits", () => {
+    const raw = JSON.parse(JSON.stringify(saveDraft(admin(), "L-01", "My edited reply").s));
+    const items = raw.leads["L-01"].run.score.intent.items;
+    items[0].quote = 42; items.push({ label: "x", points: 0, reason: "y", quote: { a: 1 } });
+    const l = parseState(JSON.stringify(raw)).leads["L-01"];
+    expect(l.draft).toBe("My edited reply");
+    expect(l.run.score.intent.items.every((i) => i.quote === undefined || typeof i.quote === "string")).toBe(true);
+  });
   it("round-trips a good workspace and clears an unknown session", () => {
     const s = admin(); expect(parseState(JSON.stringify(s)).order).toEqual(s.order);
     expect(parseState(JSON.stringify({ ...s, me: "nobody" })).me).toBeNull();
