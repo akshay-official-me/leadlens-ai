@@ -1,3 +1,18 @@
+# QA: leadlens-ai 526d8e8, re-check of 17 and 18 (2 Dec 2026, QA Engineer 2)
+
+**Verdict: PASS.** Items 17 and 18 are fixed on live. No new defects found. No app code changed.
+Live https://leadlens-ai.pages.dev matches a clean-clone build of 526d8e8: 62 of 65 files (build ID masked, RSC .txt excluded); the other 3 are build-ID-named manifests. GitHub `main` is 526d8e8.
+
+| # | Result | Evidence (own script on live, Chromium; own model mocked at api.openai.com) |
+|---|---|---|
+| 17 | **FIXED** | 360 light and dark (touch taps) and 1280 light and dark: reply typed mid-run, panel closed, then the answer arrives. The question opens fully on screen (336 px wide at 360). Keep and Esc keep the text; Replace then Undo restores it; the page stays usable. Browser Back with the question open leaves no dialog behind. No console errors, key not stored. `docs/design-review/qa6-17-panel-closed-360{,-dark}.png` |
+| 18 | **FIXED** | 158 quotes across the saved leads set to a number, null, object, array, boolean and `{toLowerCase:1}`: both lead pages tried, overview, queue, history, analytics, activity, settings and landing load with no error screen or page error. 30 leads, edited draft, approved reply, CRM next step and audit entries are all unchanged. |
+
+**Regression:** clean clone `npm ci`, lint, `tsc`, 51 unit, build, 34/34 Playwright locally (incl. 4 axe), `npm audit` 0 (`NODE_ENV` unset). Live Playwright 34/34, one run. Live security headers present; `/.env` and `/.git/config` 404; no key patterns in the new diff.
+**Not verified:** own-key drafting against a real provider (mock only), Firefox/WebKit, real phones (touch emulated), screen reader, Lighthouse. Design review not repeated beyond the dialog shots (no style changes).
+
+---
+
 # QA: leadlens-ai 034e479, third pass (2 Dec 2026, QA & Security Engineer)
 
 **Verdict: PASS.** Items 13-16 are fixed on live. No blocker; two minor defects remain (17, 18).
