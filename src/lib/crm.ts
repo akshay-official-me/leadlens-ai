@@ -2,7 +2,6 @@ import type { Enrichment, Score } from "./score";
 import type { Lead } from "./data";
 
 export const STAGES = ["Sales qualified", "Marketing qualified", "Nurture", "Disqualified"] as const;
-export const OWNERS = ["Unassigned", "Rhea Kapoor", "Dan Whitaker"] as const; // fictional reps
 export type CrmRecord = {
   leadId: string; name: string; email: string; company: string; title: string; industry: string; employees: number | null; region: string;
   source: string; score: number; tier: string; stage: string; owner: string; nextStep: string; notes: string; createdAt: string;

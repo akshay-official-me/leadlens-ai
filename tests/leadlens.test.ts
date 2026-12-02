@@ -3,7 +3,15 @@ import { LEADS, type Lead } from "@/lib/data";
 import { enrich, parseBudget, scoreLead } from "@/lib/score";
 import { heuristicDeps, runAgent, templateReply, firstName, CAL } from "@/lib/agent";
 import { buildRecord, safeCell, toCsv, toJson } from "@/lib/crm";
-import { addAudit, emptyState, parseState, validateLead, validateRecord, validateReply } from "@/lib/store";
+import { type State, MAX_AUDIT, addAudit, emptyState, parseState, validateLead, validateRecord, validateReply, validateRules, validateLink } from "@/lib/db";
+import { addLead, applyRules, assign, decideCrm, decideReply, editMessage, previewRules, regenerate, reopen, saveDraft, saveRecord, saveSettings, setArchived, approvedRecords } from "@/lib/actions";
+import { seedState } from "@/lib/seed";
+import { analytics } from "@/lib/analytics";
+import { defaultFilters, filterLeads, slaOf, statusOf } from "@/lib/queue";
+import { decodeShare, encodeShare, summaryOf } from "@/lib/share";
+import { auditCsv, queueCsv } from "@/lib/exporter";
+import { confidenceOf, evidenceSegments } from "@/lib/score";
+import { DEFAULT_RULES, SAMPLE_LINK } from "@/lib/data";
 import { DEFAULT_IMPACT, estimateImpact, parseNum } from "@/lib/impact";
 import { parseReply } from "@/lib/live";
 
@@ -58,9 +66,27 @@ describe("crm export", () => {
   });
   it("builds a record from enrichment", () => { const l = lead("L-04"); const en = enrich(l); expect(buildRecord(l, en, scoreLead(l, en), "2026-12-01").employees).toBe(340); });
 });
-describe("store and validation", () => {
-  it("parseState is defensive", () => { expect(parseState("nope")).toEqual(emptyState()); expect(parseState('{"v":2}')).toEqual(emptyState()); expect(parseState(null).audit).toEqual([]); });
-  it("audit caps and numbers entries", () => { let s = emptyState(); for (let i = 0; i < 510; i++) s = addAudit(s, "x", "e", "d"); expect(s.audit).toHaveLength(500); expect(s.audit[499].id).toBe(510); });
+const as = (id: string): State => ({ ...seedState(), me: id });
+const admin = () => as("m-rhea");
+
+describe("storage and validation", () => {
+  it("damaged storage falls back to an empty workspace", () => {
+    for (const raw of ["nope", "null", "[]", "42", '{"v":2}', '{"v":3}', '{"v":3,"leads":null,"order":[]}', '{"v":3,"leads":{},"order":[],"members":"x"}']) expect(parseState(raw)).toEqual(emptyState());
+  });
+  it("drops bad rows and keeps the good ones", () => {
+    const s = admin();
+    const raw = JSON.parse(JSON.stringify(s));
+    raw.leads["L-01"].run.score = null; raw.leads["L-02"].run.steps = [null]; raw.order.push(7, "ghost"); raw.audit.push(null, { id: "x" }); raw.notices = "bad"; raw.rules = { hotAt: "x" }; raw.settings = 3;
+    const p = parseState(JSON.stringify(raw));
+    expect(p.leads["L-01"]).toBeUndefined(); expect(p.leads["L-02"]).toBeUndefined(); expect(p.leads["L-04"]).toBeDefined();
+    expect(p.order).not.toContain("ghost"); expect(p.order).not.toContain("L-01"); expect(p.notices).toEqual([]); expect(p.rules).toEqual(DEFAULT_RULES);
+    expect(() => analytics(p, Date.parse("2026-12-01T14:00:00Z"))).not.toThrow();
+  });
+  it("round-trips a good workspace and clears an unknown session", () => {
+    const s = admin(); expect(parseState(JSON.stringify(s)).order).toEqual(s.order);
+    expect(parseState(JSON.stringify({ ...s, me: "nobody" })).me).toBeNull();
+  });
+  it("audit caps and numbers entries", () => { let s = emptyState(); for (let i = 0; i < MAX_AUDIT + 10; i++) s = addAudit(s, "x", "e", "d"); expect(s.audit).toHaveLength(MAX_AUDIT); expect(s.audit.at(-1)!.id).toBe(MAX_AUDIT + 10); });
   it("validates leads", () => {
     expect(validateLead({ name: "", email: "a@b.co", body: "long enough text" })).toMatch(/name/i);
     expect(validateLead({ name: "A", email: "bad", body: "long enough text" })).toMatch(/email/i);
@@ -68,7 +94,80 @@ describe("store and validation", () => {
     expect(validateLead({ name: "A", email: "a@b.co", body: "long enough text" })).toBeNull();
   });
   it("blocks approval of replies with placeholders or no text", () => { expect(validateReply("Hi [calendar link]")).toMatch(/calendar/); expect(validateReply("x [ Calendar  Link ]")).toMatch(/calendar/i); expect(validateReply("  ")).toMatch(/empty/); expect(validateReply("Hello")).toBeNull(); });
-  it("validates CRM records", async () => { const r = (await runAgent(lead("L-01"), heuristicDeps, "demo")).record; expect(validateRecord(r)).toBeNull(); expect(validateRecord({ ...r, stage: "Won" })).toMatch(/stage/i); expect(validateRecord({ ...r, nextStep: "x" })).toMatch(/Next step/); });
+  it("validates CRM records, rules and links", async () => {
+    const r = (await runAgent(lead("L-01"), heuristicDeps, "demo")).record; expect(validateRecord(r)).toBeNull(); expect(validateRecord({ ...r, stage: "Won" })).toMatch(/stage/i); expect(validateRecord({ ...r, nextStep: "x" })).toMatch(/Next step/);
+    expect(validateRules(DEFAULT_RULES)).toBeNull(); expect(validateRules({ ...DEFAULT_RULES, warmAt: 80 })).toMatch(/Warm/); expect(validateRules({ ...DEFAULT_RULES, hotAt: NaN })).toMatch(/whole/); expect(validateRules({ ...DEFAULT_RULES, regions: [] })).toMatch(/region/);
+    expect(validateLink("")).toBeNull(); expect(validateLink(SAMPLE_LINK)).toBeNull(); expect(validateLink("javascript:alert(1)")).toMatch(/https/);
+  });
+});
+describe("actions", () => {
+  it("viewer and signed-out users cannot change anything", () => {
+    for (const s of [as("m-mina"), seedState()]) {
+      for (const r of [decideReply(s, "L-01", "rejected"), decideCrm(s, "L-01", "rejected"), saveDraft(s, "L-01", "x"), assign(s, ["L-01"], "Dan Whitaker"), setArchived(s, ["L-01"], true), regenerate(s, "L-01"), applyRules(s, DEFAULT_RULES), saveSettings(s, s.settings), addLead(s, { name: "A", email: "a@b.co", company: "", role: "", subject: "", body: "long enough text" })]) {
+        expect(r.error).toBeTruthy(); expect(r.s).toBe(s);
+      }
+    }
+  });
+  it("only an admin changes rules", () => { expect(applyRules(as("m-dan"), DEFAULT_RULES).error).toMatch(/admin/); expect(applyRules(admin(), DEFAULT_RULES).error).toBeUndefined(); });
+  it("keeps the two gates separate and freezes a decided lead", () => {
+    let s = admin();
+    expect(decideReply(s, "L-01", "approved").error).toMatch(/calendar/);
+    s = saveSettings(s, { ...s.settings, link: SAMPLE_LINK }).s;
+    expect(s.leads["L-01"].draft).toContain(SAMPLE_LINK);
+    s = decideReply(s, "L-01", "approved").s;
+    expect(s.leads["L-01"].reply!.status).toBe("approved"); expect(s.leads["L-01"].crm).toBeUndefined();
+    expect(approvedRecords(s).map((r) => r.leadId)).not.toContain("L-01");
+    expect(editMessage(s, "L-01", "x", "a different message").error).toMatch(/Reopen/);
+    expect(regenerate(s, "L-01").error).toMatch(/Reopen/); expect(saveDraft(s, "L-01", "x").error).toMatch(/Reopen/);
+    s = decideCrm(s, "L-01", "approved").s;
+    expect(approvedRecords(s).map((r) => r.leadId)).toContain("L-01"); expect(statusOf(s.leads["L-01"])).toBe("Done");
+    expect(saveRecord(s, "L-01", { owner: "Dan Whitaker" }).error).toMatch(/Reopen/);
+    expect(assign(s, ["L-01"], "Dan Whitaker").error).toMatch(/decided/);
+    s = reopen(s, "L-01", "crm").s; expect(s.leads["L-01"].crm).toBeUndefined();
+  });
+  it("adds, re-scores and regenerates", () => {
+    const r = addLead(admin(), { name: "Sam Lee", email: "sam@kestrelcloud.example", company: "", role: "", subject: "", body: "We need a proposal and pricing asap" });
+    expect(r.id).toBe("C-1"); let s = r.s; expect(s.order[0]).toBe("C-1");
+    const before = s.leads["C-1"].draft; s = regenerate(s, "C-1").s; expect(s.leads["C-1"].draft).not.toBe(before);
+    s = editMessage(s, "C-1", "hello", "Just saying hello to the team").s; expect(s.leads["C-1"].run.score.urgency.points).toBe(0);
+  });
+  it("previews rule changes without applying them", () => {
+    const s = admin(), strict = { ...DEFAULT_RULES, hotAt: 99, warmAt: 98 };
+    const ch = previewRules(s, strict); expect(ch.length).toBeGreaterThan(0); expect(s.rules).toEqual(DEFAULT_RULES);
+    const n = applyRules(s, strict).s; for (const c of ch) expect(n.leads[c.id].run.score.tier).toBe(c.to);
+  });
+});
+describe("queue, analytics and exports", () => {
+  const now = Date.parse("2026-12-01T13:30:00Z");
+  it("filters and sorts", () => {
+    let s = admin(); const open = filterLeads(s, defaultFilters()); expect(open.length).toBeGreaterThan(0); expect(open.every((l) => statusOf(l) !== "Done")).toBe(true);
+    expect(open[0].run.score.total).toBeGreaterThanOrEqual(open.at(-1)!.run.score.total);
+    expect(filterLeads(s, { ...defaultFilters(), q: "tidewater" }).map((l) => l.id)).toContain("L-01");
+    s = setArchived(s, ["L-01"], true).s; expect(filterLeads(s, defaultFilters()).map((l) => l.id)).not.toContain("L-01");
+    expect(slaOf(s.leads["L-02"], now).label.length).toBeGreaterThan(0);
+  });
+  it("analytics totals match the workspace", () => {
+    const s = admin(), a = analytics(s, now);
+    expect(a.total).toBe(s.order.length); expect(a.tiers.reduce((n, t) => n + t.n, 0)).toBe(a.total); expect(a.series).toHaveLength(15);
+  });
+  it("CSV exports neutralise formulas", () => {
+    const s = addLead(admin(), { name: "=HYPERLINK(1)", email: "a@b.co", company: "", role: "", subject: "", body: "long enough text" }).s;
+    expect(queueCsv([s.leads["C-1"]])).toContain("'=HYPERLINK(1)");
+    expect(auditCsv(addAudit(s, "x", "=1+1", "d").audit)).toContain("'=1+1");
+  });
+});
+describe("share links and evidence", () => {
+  it("round-trips without personal fields and labels open gates", () => {
+    const l = admin().leads["L-01"], raw = encodeShare(summaryOf(l)), x = decodeShare(raw)!;
+    expect(x.reply).toBe("NOT APPROVED"); expect(x.crm).toBe("NOT APPROVED");
+    const text = JSON.stringify(x); expect(text).not.toContain(l.email); expect(text).not.toContain(l.name); expect(text).not.toContain(l.body.slice(0, 30));
+  });
+  it("rejects junk links", () => { for (const r of ["", "%%%", "e30", "a".repeat(9000), btoa('{"v":1,"parts":[null]}')]) expect(decodeShare(r)).toBeNull(); });
+  it("highlights only quoted text and keeps the message intact", () => {
+    const seg = evidenceSegments("We need pricing ASAP please", ["pricing", "asap"]);
+    expect(seg.map((x) => x.text).join("")).toBe("We need pricing ASAP please"); expect(seg.filter((x) => x.hit).map((x) => x.text)).toEqual(["pricing", "ASAP"]);
+  });
+  it("gives a confidence level with a reason", () => { const l = admin().leads["L-01"]; const c = confidenceOf(l.run.enrichment, l.run.score); expect(["High", "Medium", "Low"]).toContain(c.level); expect(c.why.length).toBeGreaterThan(5); });
 });
 describe("impact example", () => {
   it("computes from assumptions", () => { const e = estimateImpact(DEFAULT_IMPACT); expect(e.real).toBe(105); expect(e.extraDeals).toBeCloseTo(0.84, 2); expect(e.revenue).toBeCloseTo(5040, 0); expect(e.hoursSaved).toBe(10); });

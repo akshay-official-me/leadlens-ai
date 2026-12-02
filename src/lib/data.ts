@@ -1,14 +1,21 @@
 // All data here is fictional sample data. No real companies, people or results.
 export const AGENCY = "Calloway Growth Studio";
 export const SAMPLE_TODAY = "2026-12-01";
+/** Placeholder address on a reserved example domain: not a real booking page. */
+export const SAMPLE_LINK = "https://cal.example/calloway";
 
+export type Rules = { industries: string[]; minEmployees: number; maxEmployees: number; regions: string[]; minBudgetUsd: number; hotAt: number; warmAt: number };
+export const ALL_INDUSTRIES = ["SaaS", "E-commerce", "Fintech", "Logistics", "Healthcare", "Education"];
+export const ALL_REGIONS = ["US", "UK", "EU", "CA", "AU"];
 /** What the fictional agency sells to: the "ideal customer profile" used by the fit score. */
-export const ICP = {
+export const DEFAULT_RULES: Rules = {
   industries: ["SaaS", "E-commerce", "Fintech"],
   minEmployees: 20,
   maxEmployees: 500,
   regions: ["US", "UK", "EU", "CA", "AU"],
   minBudgetUsd: 5000,
+  hotAt: 70,
+  warmAt: 40,
 };
 
 export type Company = { name: string; industry: string; employees: number; region: string; stage: string };
@@ -21,6 +28,11 @@ export const ENRICH: Record<string, Company> = {
   "kestrelcloud.example": { name: "Kestrel Cloud", industry: "SaaS", employees: 410, region: "US", stage: "Series C" },
   "meadowbank-dental.example": { name: "Meadowbank Dental", industry: "Healthcare", employees: 9, region: "AU", stage: "Private" },
   "northpeak.example": { name: "Northpeak Outdoors", industry: "E-commerce", employees: 95, region: "EU", stage: "Private" },
+  "lanternledger.example": { name: "Lantern Ledger", industry: "Fintech", employees: 48, region: "US", stage: "Series A" },
+  "fernway-learning.example": { name: "Fernway Learning", industry: "Education", employees: 75, region: "UK", stage: "Private" },
+  "copperline.example": { name: "Copperline Goods", industry: "E-commerce", employees: 230, region: "CA", stage: "Private" },
+  "mistral-metrics.example": { name: "Mistral Metrics", industry: "SaaS", employees: 33, region: "EU", stage: "Seed" },
+  "harbourgate.example": { name: "Harbourgate Freight", industry: "Logistics", employees: 720, region: "AU", stage: "Private" },
 };
 export const FREE_MAIL = ["gmail.com", "outlook.com", "yahoo.com", "proton.me", "hotmail.com"];
 

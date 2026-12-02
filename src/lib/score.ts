@@ -1,6 +1,7 @@
-import { ENRICH, FREE_MAIL, ICP, type Company, type Lead } from "./data";
+import { DEFAULT_RULES, ENRICH, FREE_MAIL, type Company, type Lead, type Rules } from "./data";
 
-export type Item = { label: string; points: number; reason: string };
+/** `quote` is the exact text in the subject or message that earned the points, when the rule matched words. */
+export type Item = { label: string; points: number; reason: string; quote?: string };
 export type Part = { points: number; max: number; items: Item[] };
 export type Tier = "Hot" | "Warm" | "Cold" | "Not a lead";
 export type Score = { fit: Part; intent: Part; urgency: Part; total: number; tier: Tier; disqualified: string | null };
@@ -39,7 +40,8 @@ export function parseBudget(text: string): number | null {
 const part = (items: Item[], max: number): Part => ({ items, max, points: Math.min(max, Math.max(0, items.reduce((s, i) => s + i.points, 0))) });
 
 /** Explainable, deterministic score: fit 0-40, intent 0-40, urgency 0-20. Every point has a stated reason. */
-export function scoreLead(lead: Lead, en: Enrichment): Score {
+export function scoreLead(lead: Lead, en: Enrichment, rules: Rules = DEFAULT_RULES): Score {
+  const ICP = rules;
   const text = `${lead.subject} ${lead.body}`;
   const empty = (): Part => ({ points: 0, max: 0, items: [] });
   const dq = SPAM.test(text) ? "Looks like an unsolicited vendor pitch (guaranteed rankings / link building language)." : JOB.test(text) ? "Job or internship enquiry, not a sales lead." : null;
@@ -55,20 +57,49 @@ export function scoreLead(lead: Lead, en: Enrichment): Score {
   } else fit.push({ label: "Company", points: 0, reason: en.kind === "personal" ? "Personal email address: no company to check against the target profile." : "Company not found in the sample data: fit is unverified." });
 
   const intent: Item[] = [];
-  if (STRONG.test(text)) intent.push({ label: "Buying language", points: 20, reason: `Asks for ${(text.match(STRONG) ?? [""])[0].toLowerCase()}.` });
-  else if (WEAK.test(text)) intent.push({ label: "Exploring", points: 8, reason: "General enquiry with no concrete ask." });
+  if (STRONG.test(text)) intent.push({ label: "Buying language", points: 20, reason: `Asks for ${(text.match(STRONG) ?? [""])[0].toLowerCase()}.`, quote: (text.match(STRONG) ?? [""])[0] });
+  else if (WEAK.test(text)) intent.push({ label: "Exploring", points: 8, reason: "General enquiry with no concrete ask.", quote: (text.match(WEAK) ?? [""])[0] });
   const budget = parseBudget(`${lead.budget ?? ""} ${lead.body}`);
-  if (budget !== null) intent.push(budget >= ICP.minBudgetUsd ? { label: "Budget", points: 15, reason: `Stated about $${budget.toLocaleString("en-US")}/month, at or above our $${ICP.minBudgetUsd.toLocaleString("en-US")} minimum.` } : { label: "Budget", points: 5, reason: `Stated about $${budget.toLocaleString("en-US")}/month, below our minimum.` });
+  const money = lead.body.match(/\$\s?\d[\d,]*(?:\.\d+)?\s?k?\b/i)?.[0];
+  if (budget !== null) intent.push(budget >= ICP.minBudgetUsd ? { label: "Budget", points: 15, reason: `Stated about $${budget.toLocaleString("en-US")}/month, at or above our $${ICP.minBudgetUsd.toLocaleString("en-US")} minimum.`, quote: money } : { label: "Budget", points: 5, reason: `Stated about $${budget.toLocaleString("en-US")}/month, below our minimum.`, quote: money });
   if (SENIOR.test(lead.role)) intent.push({ label: "Seniority", points: 5, reason: `${lead.role} can usually decide or sponsor.` });
-  if (/just looking|looking around/i.test(text)) intent.push({ label: "Browsing", points: -5, reason: 'Says they are "just looking".' });
+  if (/just looking|looking around/i.test(text)) intent.push({ label: "Browsing", points: -5, reason: 'Says they are "just looking".', quote: text.match(/just looking|looking around/i)?.[0] });
 
   const urgency: Item[] = [];
   const calm = CALM.test(text);
-  if (!calm && NOW.test(text)) urgency.push({ label: "Immediate", points: 12, reason: `Mentions "${(text.match(NOW) ?? [""])[0]}".` });
-  if (!calm && SOON.test(text)) urgency.push({ label: "Deadline", points: 8, reason: `Mentions a date or deadline ("${(text.match(SOON) ?? [""])[0]}").` });
-  if (calm) urgency.push({ label: "No rush", points: 0, reason: "Says there is no rush or is only planning ahead." });
+  if (!calm && NOW.test(text)) urgency.push({ label: "Immediate", points: 12, reason: `Mentions "${(text.match(NOW) ?? [""])[0]}".`, quote: (text.match(NOW) ?? [""])[0] });
+  if (!calm && SOON.test(text)) urgency.push({ label: "Deadline", points: 8, reason: `Mentions a date or deadline ("${(text.match(SOON) ?? [""])[0]}").`, quote: (text.match(SOON) ?? [""])[0] });
+  if (calm) urgency.push({ label: "No rush", points: 0, reason: "Says there is no rush or is only planning ahead.", quote: text.match(CALM)?.[0] });
 
   const f = part(fit, 40), i = part(intent, 40), u = part(urgency, 20);
   const total = f.points + i.points + u.points;
-  return { fit: f, intent: i, urgency: u, total, tier: total >= 70 ? "Hot" : total >= 40 ? "Warm" : "Cold", disqualified: null };
+  return { fit: f, intent: i, urgency: u, total, tier: total >= ICP.hotAt ? "Hot" : total >= ICP.warmAt ? "Warm" : "Cold", disqualified: null };
+}
+
+export type Confidence = { level: "High" | "Medium" | "Low"; why: string };
+/** How much the rules had to go on. This is a coverage label, not a probability. */
+export function confidenceOf(en: Enrichment, s: Score): Confidence {
+  if (s.disqualified) return { level: "Medium", why: "Disqualified by a keyword rule. Read the message before archiving." };
+  const budget = s.intent.items.some((i) => i.label === "Budget");
+  if (en.company && budget) return { level: "High", why: "Company is in the sample table and a budget is stated." };
+  if (en.company) return { level: "Medium", why: "Company is in the sample table, but no budget is stated." };
+  return { level: "Low", why: "No company record, so fit could not be checked." };
+}
+
+/** Splits text into plain and evidence segments for highlighting. */
+export function evidenceSegments(text: string, quotes: string[]): { text: string; hit: boolean }[] {
+  const lower = text.toLowerCase(), spans: [number, number][] = [];
+  for (const q of quotes) { const i = q ? lower.indexOf(q.toLowerCase()) : -1; if (i >= 0) spans.push([i, i + q.length]); }
+  spans.sort((a, b) => a[0] - b[0]);
+  const out: { text: string; hit: boolean }[] = [];
+  let at = 0;
+  for (const [a, b] of spans) {
+    if (b <= at) continue;
+    const start = Math.max(a, at);
+    if (start > at) out.push({ text: text.slice(at, start), hit: false });
+    out.push({ text: text.slice(start, b), hit: true });
+    at = b;
+  }
+  if (at < text.length) out.push({ text: text.slice(at), hit: false });
+  return out;
 }
