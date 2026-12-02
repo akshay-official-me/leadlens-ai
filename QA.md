@@ -1,3 +1,55 @@
+# QA: leadlens-ai 7c77404, re-test of the eb4ac21 FAIL (2 Dec 2026, QA & Security Engineer)
+
+**Verdict: FAIL.** All 12 reported items are fixed on live. One blocker remains (13): a hand-written reply is still silently lost on Regenerate and on an own-model run.
+**Design review: no generic AI look: PASS.** Live https://leadlens-ai.pages.dev; the 8 JS chunks referenced by the landing page match a clean-clone build of 7c77404 byte for byte.
+
+## Blocker
+| # | Defect (reproduced on live) | File and suggested fix |
+|---|---|---|
+| 13 | **Regenerate replaces a hand-written draft with one click:** no confirm, no toast, no Undo, and Ctrl+Z did not bring it back. **"Run with my model" does the same**, including text typed while the request was still running (mocked provider); its toast only says the draft is ready. This is silent loss of work: keeping CRM edits and keeping drafts on re-score is right, but a button name is not a warning. | `src/components/app/pages/lead.tsx` `regen` and `LiveRun.go`: when the current draft differs from the generated one (`handWritten` in `lib/actions.ts`), ask "Replace your edited reply?" first; also make both undoable (`act(..., "Reply regenerated", true)`, same for `applyRun`; `undoChange` already restores draft and run). For the live run, check the latest draft when the answer arrives, or make the box read-only while drafting. |
+
+## The 12 items
+| # | Item | Result on live |
+|---|---|---|
+| 1 | Regenerate wipes CRM edits | **FIXED.** Stage, next step and notes survive two Regenerates; notes survive an own-model run. |
+| 2 | Rules overwrite drafts | **FIXED.** Draft and CRM edits kept after Apply rules (score 76 to 88) and after "Edit and re-score"; preview says so. |
+| 3 | Undo rolls back everything | **FIXED.** Later star kept; reply approved after a CRM rejection kept; later invite kept on member undo; rules and key revoke undo; "undone" audit entry. |
+| 4 | Palette reset without confirm | **FIXED.** Opens the dialog; a second Enter did not delete. |
+| 5 | Key survives sign-out | **FIXED.** Empty after sign-out to Mina or Dan, and after reset. |
+| 6 | 360px chart unreadable | **FIXED.** 560px chart in a focusable box, keyboard scrolls, page stays 360px, end labels clear the line. |
+| 7 | 360px stacked filters | **FIXED.** "Filters and sort" button with changed count; first lead on the first screen. |
+| 8 | Drawer focus | **FIXED.** Focus moves in, page behind is not reachable, Esc closes and returns focus. |
+| 9 | Viewer "Add a lead" | **FIXED.** Not offered on overview or in the palette. |
+| 10 | Old `leadlens:v1` data | **FIXED.** Removed at sign-in; README states it. |
+| 11 | Activity links 15px | **FIXED.** 44 x 44px. |
+| 12 | e2e baseURL and row race | **FIXED** (both). A new test race appeared, see 14. |
+
+## Minor, not blocking
+| # | Finding | File and suggested fix |
+|---|---|---|
+| 14 | "palette reset asks before deleting" failed 3 of 6 runs against live (passes locally). It presses Ctrl+K before the app is ready; after waiting for the page heading the same steps worked 6/6. | `e2e/app.spec.ts` `signIn` or that test: wait for the `h1` before the key press. |
+| 15 | 360px chart opens scrolled to the oldest days, so the newest point and the series labels are off screen until scrolled. "Show the numbers" is there. | `charts.tsx` LineChart: start scrolled to the right, or add a small legend. |
+| 16 | By code only: Undo says "Undone" even when some leads were skipped because they were decided since. Skipping is the right choice. | `lib/actions.ts` `undoChange`: report the skipped count in the toast. |
+
+## Regression pass
+| Area | Result |
+|---|---|
+| Clean clone | `npm ci`, build, lint, `tsc`, 47 unit, 29/29 Playwright locally (incl. 4 axe, light/dark x 1280/360): pass. `npm audit` 0. (`NODE_ENV` must be unset, or dev tools are skipped.) |
+| Live Playwright | 28/29 with 2 workers, axe included; the failure is 14. |
+| 360 / 1280, light and dark | Landing, sign-in and all app routes: no horizontal overflow, no console errors, no undersized controls found at 360. |
+| Core flows | Sign-in, sign-out, sign back in, signed-out redirect, viewer read-only, CRM approval survives reload; the rest through Playwright. |
+| Security | CSP, nosniff, DENY, referrer policy, 404 on live. Demo walk: no external requests. Mocked model markup did not execute; key sent only to api.openai.com and not stored; 401 shows retry. Queue CSV formula cells prefixed, activity CSV clean. Share page: no email, message or inputs, no storage writes, junk link rejected. |
+| Damaged data | Junk, `null`, wrong shape: fresh workspace. Bad evidence quote still shows the "Something went wrong" screen; five other field corruptions render. |
+
+## Design review: no generic AI look: PASS
+- Fresh screenshots of 7c77404: `docs/design-review/qa4-{1-landing,2-queue,3-lead,4-analytics}-{light,dark}-{1280,360}.png` (spot-checked).
+- Graphite and lime identity, serif display with grotesk and mono, data-driven hero, designed dark theme, specific sample copy; no gradient hero, emoji or filler. The new filter button and chart keep the same system.
+
+## Not verified
+Own-key drafting against a real provider; Firefox and WebKit; Lighthouse; screen reader; real print output and PDF; competitor facts in `research/COMPETITORS.md`. The developer's saved screenshots were not retaken (the qa4 set above is current).
+
+---
+
 # QA: leadlens-ai eb4ac21, upgraded build (2 Dec 2026, QA & Security Engineer)
 
 **Verdict: FAIL.** Security headers, gates and tests pass, but users can silently lose work (1-3), reset has an unconfirmed path (4) and the API key survives sign-out (5).
