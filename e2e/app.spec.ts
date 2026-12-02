@@ -5,6 +5,7 @@ const signIn = async (page: Page, who = "Rhea Kapoor") => {
   await page.goto("/signin/");
   await page.getByRole("button", { name: new RegExp(`Continue as ${who}`) }).click();
   await expect(page).toHaveURL(/\/app\/$/);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible(); // the app is ready for keyboard shortcuts
 };
 const lead = async (page: Page, id: string) => { await page.goto(`/app/lead/?id=${id}`); await expect(page.getByRole("list", { name: "Agent steps" })).toBeVisible(); };
 const alert = (page: Page) => page.locator("main [role=alert]");
@@ -311,6 +312,63 @@ test("palette reset asks before deleting", async ({ page }) => {
   expect(await page.evaluate((k) => localStorage.getItem(k), KEY)).not.toBeNull();
 });
 
+const mockModel = async (page: Page, hold?: Promise<void>) => {
+  await page.route("https://api.openai.com/**", async (r) => { await hold; await r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ choices: [{ message: { content: '{"reply":"Mocked model reply. [calendar link]"}' } }] }) }); });
+};
+const ownKey = async (page: Page) => {
+  await page.getByText("Draft with your own model").click();
+  await page.getByRole("radio", { name: "Use my own key" }).click();
+  await page.getByLabel("API key").fill("sk-test-not-real-123");
+};
+const replaceDialog = (page: Page) => page.getByRole("dialog", { name: "Replace your edited reply?" });
+
+test("regenerate asks before replacing a hand-written reply, and can be undone", async ({ page }) => {
+  await signIn(page);
+  await lead(page, "L-01");
+  const box = page.getByLabel("Draft reply (editable)");
+  await box.fill("Written by hand");
+  await page.getByRole("button", { name: "Regenerate" }).click();
+  await replaceDialog(page).getByRole("button", { name: "Keep my reply" }).click();
+  await expect(box).toHaveValue("Written by hand");
+  await page.getByRole("button", { name: "Regenerate" }).click();
+  await replaceDialog(page).getByRole("button", { name: "Replace", exact: true }).click();
+  await expect(box).not.toHaveValue("Written by hand");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(box).toHaveValue("Written by hand");
+});
+
+test("own-model run asks before replacing a hand-written reply, and can be undone", async ({ page }) => {
+  await mockModel(page);
+  await signIn(page);
+  await lead(page, "L-01");
+  const box = page.getByLabel("Draft reply (editable)");
+  await box.fill("Written by hand");
+  await ownKey(page);
+  await page.getByRole("button", { name: "Run with my model" }).click();
+  await replaceDialog(page).getByRole("button", { name: "Keep my reply" }).click();
+  await expect(box).toHaveValue("Written by hand");
+  await page.getByRole("button", { name: "Run with my model" }).click();
+  await replaceDialog(page).getByRole("button", { name: "Replace", exact: true }).click();
+  await expect(box).toHaveValue(/Mocked model reply/);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(box).toHaveValue("Written by hand");
+});
+
+test("text typed while the model is drafting is not replaced without asking", async ({ page }) => {
+  let release!: () => void;
+  await mockModel(page, new Promise<void>((r) => { release = r; }));
+  await signIn(page);
+  await lead(page, "L-01");
+  const box = page.getByLabel("Draft reply (editable)");
+  await ownKey(page);
+  await page.getByRole("button", { name: "Run with my model" }).click();
+  await expect(page.getByText("Drafting with your model")).toBeVisible();
+  await box.fill("Typed while waiting");
+  release();
+  await replaceDialog(page).getByRole("button", { name: "Keep my reply" }).click();
+  await expect(box).toHaveValue("Typed while waiting");
+});
+
 for (const how of ["sign out", "reset"] as const) test(`own API key is forgotten after ${how}`, async ({ page }) => {
   await signIn(page);
   await page.getByRole("link", { name: "Settings", exact: true }).first().click();
@@ -348,6 +406,8 @@ test("360px: filters collapse, the drawer takes focus, the chart stays readable"
   await expect(page.getByLabel("Tier")).toBeVisible();
   await page.goto("/app/analytics/");
   expect((await page.locator("svg[role=img].w-full").first().boundingBox())!.width).toBeGreaterThanOrEqual(520);
+  // opens at the newest days
+  await expect.poll(() => page.getByRole("region", { name: /scrolls sideways/ }).first().evaluate((el) => el.scrollWidth - el.clientWidth - el.scrollLeft)).toBeLessThanOrEqual(1);
 });
 
 test("viewer is not offered adding a lead; old saved data is removed", async ({ page }) => {
