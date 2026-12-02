@@ -1,127 +1,262 @@
 import { test, expect, type Page } from "@playwright/test";
 
-test.beforeEach(async ({ page }) => { await page.goto("/"); await page.evaluate(() => localStorage.clear()); await page.reload(); });
-const open = (page: Page, id: string) => page.getByRole("button", { name: new RegExp(`^${id} `) }).click();
+const KEY = "leadlens:v3";
+const signIn = async (page: Page, who = "Rhea Kapoor") => {
+  await page.goto("/signin/");
+  await page.getByRole("button", { name: new RegExp(`Continue as ${who}`) }).click();
+  await expect(page).toHaveURL(/\/app\/$/);
+};
+const lead = async (page: Page, id: string) => { await page.goto(`/app/lead/?id=${id}`); await expect(page.getByRole("list", { name: "Agent steps" })).toBeVisible(); };
+const alert = (page: Page) => page.locator("main [role=alert]");
 
-test("value in 30s: lead → score reasons → approve both gates → export", async ({ page }) => {
+test("landing ranks real sample leads and opens the demo in one click", async ({ page }) => {
+  await page.goto("/");
   await expect(page.locator("h1")).toContainText("which lead to call first");
-  await expect(page.getByText("Try it in 30 seconds")).toBeVisible();
-  await open(page, "L-01");
+  const hero = page.getByRole("list", { name: "Ranked sample leads" });
+  await expect(hero.locator("li").first()).toContainText("100");
+  await page.getByRole("link", { name: "Open the live demo" }).click();
+  await page.getByRole("button", { name: /Continue as Rhea/ }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+});
+
+test("signed-out visitors are sent to sign-in", async ({ page }) => {
+  await page.goto("/app/queue/");
+  await expect(page).toHaveURL(/\/signin\/$/);
+});
+
+test("value flow: reasons, both approval gates, history export, persistence", async ({ page }) => {
+  await signIn(page);
+  await lead(page, "L-01");
   const trace = page.getByRole("list", { name: "Agent steps" });
   for (const t of ["enrich", "score", "draft_reply", "crm_record"]) await expect(trace).toContainText(t);
-  await expect(trace).toContainText("sample data, no web lookup");
+  await expect(trace).toContainText("sample data");
   await expect(page.getByText("template, not an LLM").first()).toBeVisible();
-  await expect(page.getByRole("heading", { name: /^Score\b/ }).locator("..").getByText("Hot")).toBeVisible();
-  // nothing is written before approval
-  await page.getByRole("tab", { name: "CRM export" }).click();
-  await expect(page.getByText("Nothing approved yet")).toBeVisible();
-  await page.getByRole("tab", { name: "Leads" }).click();
-  await page.getByLabel("Draft reply (editable)").fill("Hi Priya, happy to talk. Book here: https://cal.example/calloway");
+  await expect(page.locator("main mark.evidence").first()).toBeVisible();
   await page.getByRole("button", { name: "Approve reply" }).click();
-  await expect(page.getByText("Marked as sent in the audit log")).toBeVisible();
+  await expect(alert(page)).toContainText("calendar link");
+  await page.getByLabel("Draft reply (editable)").fill("Hi, book here: [ Calendar   Link ]");
+  await page.getByRole("button", { name: "Approve reply" }).click();
+  await expect(alert(page)).toContainText("calendar link");
+  await page.getByLabel("Draft reply (editable)").fill("Hi Priya, book here: https://cal.example/calloway");
+  await page.getByRole("button", { name: "Approve reply" }).click();
+  await expect(page.getByRole("button", { name: "Reopen reply" })).toBeVisible();
+  // approving the reply does not write the CRM record
+  await expect(page.getByRole("button", { name: "Approve CRM record" })).toBeVisible();
   await page.getByRole("button", { name: "Approve CRM record" }).click();
-  await expect(page.getByText("Added to the CRM export below")).toBeVisible();
-  await page.getByRole("tab", { name: "CRM export" }).click();
-  await expect(page.getByLabel("CSV preview")).toContainText("Tidewater Pay");
-  const dl = page.waitForEvent("download");
-  await page.getByRole("button", { name: /Download CSV/ }).click();
-  expect((await dl).suggestedFilename()).toBe("leadlens-crm.csv");
-  const dj = page.waitForEvent("download");
-  await page.getByRole("button", { name: /Download JSON/ }).click();
-  expect((await dj).suggestedFilename()).toBe("leadlens-crm.json");
+  await expect(page.getByRole("button", { name: "Reopen record" })).toBeVisible();
   await page.reload();
-  await page.getByRole("tab", { name: "Audit log" }).click();
-  await expect(page.getByRole("cell", { name: "CRM record approved" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reopen record" })).toBeVisible();
+  await page.goto("/app/history/");
+  for (const [name, file] of [[/CRM CSV/, "leadlens-crm.csv"], [/CRM JSON/, "leadlens-crm.json"]] as const) {
+    const dl = page.waitForEvent("download");
+    await page.getByRole("button", { name }).click();
+    expect((await dl).suggestedFilename()).toBe(file);
+  }
+  await page.goto("/app/activity/");
+  await expect(page.getByRole("cell", { name: "CRM record approved" }).first()).toBeVisible();
 });
 
-test("reply cannot be approved with the calendar placeholder", async ({ page }) => {
-  await open(page, "L-02");
-  await page.getByRole("button", { name: "Approve reply" }).click();
-  await expect(page.locator("main [role=alert]")).toContainText("calendar link");
-  await expect(page.getByText("Marked as sent")).toHaveCount(0);
-});
-
-test("spam and job-seeker leads are disqualified with no reply", async ({ page }) => {
-  await open(page, "L-05");
-  await expect(page.getByText(/unsolicited vendor pitch/).first()).toBeVisible();
+test("non-leads get no reply and record edits are validated", async ({ page }) => {
+  await signIn(page);
+  await lead(page, "L-05");
   await expect(page.getByText(/^No reply drafted:/)).toBeVisible();
-  await open(page, "L-08");
-  await expect(page.getByText(/Job or internship/).first()).toBeVisible();
-});
-
-test("editing the CRM record is validated and rejecting writes nothing", async ({ page }) => {
-  await open(page, "L-06");
+  await lead(page, "L-06");
   await page.getByLabel("Next step").fill("x");
   await page.getByRole("button", { name: "Approve CRM record" }).click();
-  await expect(page.locator("main [role=alert]")).toContainText("Next step");
-  await page.getByRole("button", { name: "Reject" }).last().click();
-  await expect(page.getByText("Rejected. Nothing written.")).toBeVisible();
-  await page.getByRole("tab", { name: "CRM export" }).click();
-  await expect(page.getByText("Nothing approved yet")).toBeVisible();
+  await expect(page.getByText(/Next step needs/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reopen record" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Reject record" }).click();
+  await expect(page.getByRole("button", { name: "Reopen record" })).toBeVisible();
 });
 
-test("custom lead: validation, XSS-safe rendering", async ({ page }) => {
-  await page.getByText("Add your own lead").click();
+test("edit and re-score, then regenerate", async ({ page }) => {
+  await signIn(page);
+  await lead(page, "L-02");
+  await page.getByRole("button", { name: "Edit and re-score" }).click();
+  await page.getByLabel("Message").fill("Just saying hello to your team today.");
+  await page.getByRole("button", { name: "Save and re-score" }).click();
+  await expect(page.getByText("Just saying hello to your team today.")).toBeVisible();
+  const box = page.getByLabel("Draft reply (editable)");
+  const before = await box.inputValue();
+  await page.getByRole("button", { name: "Regenerate" }).click();
+  await expect(box).toBeVisible();
+  await expect.poll(() => box.inputValue()).not.toBe(before);
+});
+
+test("add a lead: validation and XSS-safe rendering", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/app/queue/?new=1");
   await page.getByRole("button", { name: "Score this lead" }).click();
-  await expect(page.locator("main [role=alert]")).toContainText("name");
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText("name");
   await page.getByLabel("Name", { exact: true }).fill("<img src=x onerror=alert(1)>");
-  await page.getByLabel("Email").fill("x@kestrelcloud.example");
+  await page.getByRole("dialog").getByLabel("Email").fill("x@kestrelcloud.example");
   await page.getByLabel("Message").fill("We need a proposal and pricing asap <script>alert(1)</script>");
   await page.getByRole("button", { name: "Score this lead" }).click();
+  await expect(page).toHaveURL(/id=C-1/);
   await expect(page.locator("main img")).toHaveCount(0);
   await expect(page.getByText("Kestrel Cloud").first()).toBeVisible();
 });
 
-test("impact panel is labelled as an example and validates input", async ({ page }) => {
-  await page.getByRole("tab", { name: "Impact example" }).click();
-  await expect(page.getByText("EXAMPLE, not a measurement")).toBeVisible();
-  await page.getByLabel("Inbound leads per month").fill("abc");
-  await expect(page.locator("main [role=alert]")).toContainText("numbers only");
+test("bulk actions never touch rows hidden by a filter", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/app/queue/");
+  const rows = page.getByRole("list", { name: "Leads", exact: true }).locator("li");
+  const all = await rows.count();
+  await page.getByLabel("Select all shown").check();
+  await expect(page.getByRole("status").filter({ hasText: "selected" })).toContainText(`${all} selected`);
+  await page.getByLabel("Search", { exact: true }).fill("tidewater");
+  await expect(rows).toHaveCount(1);
+  await expect(page.getByRole("status").filter({ hasText: "selected" })).toContainText("1 selected");
+  await page.getByRole("group", { name: "Bulk actions" }).getByRole("button", { name: "Archive" }).click();
+  await page.getByLabel("Search", { exact: true }).fill("");
+  await expect(rows).toHaveCount(all - 1);
 });
 
-test("live mode without a key shows an error, key is not stored", async ({ page }) => {
-  await page.getByText(/^AI mode:/).click();
+test("queue keyboard: / focuses search, j and k move between leads", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/app/queue/");
+  await expect(page.locator("a[data-lead]").first()).toBeVisible();
+  await page.keyboard.press("j");
+  await expect(page.locator("a[data-lead]").first()).toBeFocused();
+  await page.keyboard.press("j");
+  await expect(page.locator("a[data-lead]").nth(1)).toBeFocused();
+  await page.keyboard.press("k");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/lead\/\?id=/);
+  await page.goto("/app/queue/");
+  await expect(page.locator("a[data-lead]").first()).toBeVisible();
+  await page.keyboard.press("/");
+  await expect(page.getByLabel("Search", { exact: true })).toBeFocused();
+});
+
+test("command palette jumps to a page", async ({ page }) => {
+  await signIn(page);
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox", { name: /Search pages/ }).fill("analytics");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/analytics/);
+  await expect(page.getByRole("heading", { level: 1, name: "Analytics" })).toBeVisible();
+});
+
+test("scoring rules: preview changes nothing until applied", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/app/scoring/");
+  await page.getByLabel("Hot from (score)").fill("99");
+  await page.getByLabel("Warm from (score)").fill("98");
+  await page.getByRole("button", { name: "Preview changes" }).click();
+  await expect(page.getByText("Not applied yet")).toBeVisible();
+  const hot = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k)!).rules.hotAt, KEY);
+  expect(await hot()).toBe(70);
+  await page.getByRole("button", { name: "Apply rules" }).click();
+  await expect.poll(hot).toBe(99);
+});
+
+test("sign out then sign in as a viewer stays signed in and is read-only", async ({ page }) => {
+  await signIn(page);
+  await page.getByRole("button", { name: /Account menu/ }).click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/signin\/$/);
+  await page.getByRole("button", { name: /Continue as Mina/ }).click();
+  await expect(page).toHaveURL(/\/app\/$/);
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/app\/$/);
+  await lead(page, "L-01");
+  await expect(page.getByRole("button", { name: "Approve reply" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Approve CRM record" })).toBeDisabled();
+});
+
+test("share link is read-only, omits the email and says unapproved", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await signIn(page);
+  await lead(page, "L-01");
+  await page.getByRole("button", { name: "Share" }).click();
+  await expect(page.getByText(/Share link copied/)).toBeVisible();
+  const url = await page.evaluate(() => navigator.clipboard.readText());
+  await page.evaluate(() => localStorage.clear());
+  await page.goto(url);
+  await expect(page.getByText("SAMPLE demo data, unverified.")).toBeVisible();
+  await expect(page.getByText("Reply: NOT APPROVED")).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("@");
+  await expect(page.getByRole("button", { name: /Approve|Reject|Star|Archive/ })).toHaveCount(0);
+  await page.emulateMedia({ media: "print" });
+  await expect(page.getByText("SAMPLE demo data, unverified.")).toBeVisible();
+  await expect(page.getByText("CRM record: NOT APPROVED")).toBeVisible();
+  await page.goto("/share/?d=junk");
+  await expect(page.getByText("This share link cannot be read")).toBeVisible();
+});
+
+test("printing a lead keeps the sample and not-approved labels", async ({ page }) => {
+  await signIn(page);
+  await lead(page, "L-01");
+  await page.emulateMedia({ media: "print" });
+  await expect(page.getByText(/SAMPLE data · reply status: NOT APPROVED · CRM record status: NOT APPROVED/)).toBeVisible();
+  await expect(page.getByText(/^DRAFT, NOT APPROVED:/)).toBeVisible();
+});
+
+test("damaged saved data does not crash", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/");
+  for (const bad of ["{oops", '{"v":3,"leads":{"a":null},"order":[null],"members":[null]}']) {
+    await page.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, bad]);
+    await page.goto("/app/");
+    await expect(page).toHaveURL(/\/signin\/$/);
+    await page.getByRole("button", { name: /Continue as Rhea/ }).click();
+    await expect(page).toHaveURL(/\/app\/$/);
+  }
+  await page.evaluate((k) => { const s = JSON.parse(localStorage.getItem(k)!); s.leads["L-01"].run = {}; s.audit = 5; localStorage.setItem(k, JSON.stringify(s)); }, KEY);
+  await page.goto("/app/queue/");
+  await expect(page.locator("a[data-lead]").first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("simulated screens say so and the demo key is not stored in full", async ({ page }) => {
+  await signIn(page);
+  for (const [path, text] of [["team", /Simulated: sample people/], ["billing", /Simulated: invented plans/], ["integrations", /Simulated: nothing here connects/], ["activity", /Simulated: it is kept/]] as const) {
+    await page.goto(`/app/${path}/`);
+    await expect(page.getByText(text)).toBeVisible();
+  }
+  await page.goto("/app/integrations/");
+  await page.getByRole("button", { name: "Create demo key" }).click();
+  await page.getByLabel("Key name").fill("test");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  const key = (await page.locator("dialog code").textContent())!;
+  expect(await page.evaluate((k) => localStorage.getItem(k), KEY)).not.toContain(key);
+});
+
+test("impact calculator is labelled an example and validates input", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/app/analytics/");
+  await expect(page.getByText("EXAMPLE, not a measurement")).toBeVisible();
+  await page.getByLabel("Inbound leads per month").fill("abc");
+  await expect(page.getByText(/Enter numbers only/)).toBeVisible();
+});
+
+test("own-key mode: asks for a key, drafts through a mocked provider, never stores the key", async ({ page }) => {
+  await page.route("https://api.openai.com/**", (r) => r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ choices: [{ message: { content: '{"reply":"Mocked model reply. [calendar link]"}' } }] }) }));
+  await signIn(page);
+  await lead(page, "L-01");
+  await page.getByText("Draft with your own model").click();
   await page.getByRole("radio", { name: "Use my own key" }).click();
-  await open(page, "L-01");
   await page.getByRole("button", { name: "Run with my model" }).click();
-  await expect(page.locator("main [role=alert]")).toContainText("API key");
-  await page.getByLabel(/API key/i).fill("sk-test-not-real-123");
+  await expect(page.getByText("Enter your API key first.")).toBeVisible();
+  await page.getByLabel("API key").fill("sk-test-not-real-123");
+  await page.getByRole("button", { name: "Run with my model" }).click();
+  await expect(page.getByLabel("Draft reply (editable)")).toHaveValue(/Mocked model reply/);
   expect(await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage))).not.toContain("sk-test");
 });
 
-test("360px: logo on one line, no horizontal overflow, 44px targets", async ({ page }) => {
+test("360px: no horizontal overflow on any page", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
-  expect((await page.getByText("LeadLens AI", { exact: true }).first().boundingBox())!.height).toBeLessThan(30);
-  await open(page, "L-04");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  for (const b of await page.getByRole("tab").all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-});
-
-test("first lead is above the fold at 1280x720", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 720 });
-  await open(page, "L-01");
-  expect((await page.getByRole("heading", { name: /Priya Anand/ }).boundingBox())!.y).toBeLessThan(720);
-});
-
-test("first paint: the top-ranked lead is already scored and the hero matches real data", async ({ page }) => {
-  await expect(page.getByRole("list", { name: "Agent steps" })).toBeVisible();
-  await expect(page.getByRole("img", { name: "Score 100 out of 100" })).toBeVisible();
-  const hero = page.getByRole("list", { name: "Ranked sample leads" });
-  await expect(hero.locator("li").first()).toContainText("100");
-  await expect(page.locator("section.hero")).not.toContainText("82");
-});
-
-test("placeholder gate tolerates spacing and case", async ({ page }) => {
-  await page.getByLabel("Draft reply (editable)").fill("Hi, book here: [ Calendar   Link ]");
-  await page.getByRole("button", { name: "Approve reply" }).click();
-  await expect(page.locator("main [role=alert]")).toContainText("calendar link");
-});
-
-test("360px: selecting a lead brings the detail into view", async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 800 });
-  await page.getByRole("button", { name: /^L-04 / }).click();
-  const detail = page.getByRole("heading", { name: /^Score\b/ });
-  await expect(detail).toBeVisible();
-  await expect.poll(async () => detail.evaluate((e) => e.getBoundingClientRect().top), { timeout: 4000 }).toBeLessThan(800);
-  await expect.poll(async () => detail.evaluate((e) => e.getBoundingClientRect().top), { timeout: 4000 }).toBeGreaterThan(-200);
+  const fits = async (path: string) => {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(360);
+  };
+  for (const p of ["/", "/signin/"]) await fits(p);
+  await signIn(page);
+  for (const p of ["", "queue/", "lead/?id=L-01", "history/", "analytics/", "scoring/", "activity/", "team/", "integrations/", "billing/", "settings/"]) await fits(`/app/${p}`);
+  await page.goto("/app/queue/");
+  await page.getByLabel("Select all shown").check();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth), "bulk bar").toBeLessThanOrEqual(360);
 });
