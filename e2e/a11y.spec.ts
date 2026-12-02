@@ -11,10 +11,10 @@ const scan = async (page: Page, where: string) => {
 };
 
 for (const scheme of ["light", "dark"] as const) for (const width of [1280, 360]) {
-  test(`axe: 0 violations, ${scheme} ${width}px, all routes`, async ({ browser, browserName }) => {
+  test(`axe: 0 violations, ${scheme} ${width}px, all routes`, async ({ browser, browserName, baseURL }) => {
     test.skip(browserName !== "chromium", "axe runs in Chromium only");
     test.setTimeout(90_000);
-    const page = await browser.newPage({ baseURL: "http://localhost:4411", colorScheme: scheme, viewport: { width, height: 900 } });
+    const page = await browser.newPage({ baseURL, colorScheme: scheme, viewport: { width, height: 900 } });
     await page.addInitScript((s) => localStorage.setItem("theme", s), scheme);
     for (const p of ["/", "/signin/", "/share/?d=junk"]) { await page.goto(p); await expect(page.getByRole("heading").first()).toBeVisible(); await scan(page, p); }
     await page.goto("/signin/");

@@ -101,6 +101,7 @@ test("bulk actions never touch rows hidden by a filter", async ({ page }) => {
   await signIn(page);
   await page.goto("/app/queue/");
   const rows = page.getByRole("list", { name: "Leads", exact: true }).locator("li");
+  await expect(rows.first()).toBeVisible();
   const all = await rows.count();
   await page.getByLabel("Select all shown").check();
   await expect(page.getByRole("status").filter({ hasText: "selected" })).toContainText(`${all} selected`);
@@ -259,4 +260,103 @@ test("360px: no horizontal overflow on any page", async ({ page }) => {
   await page.goto("/app/queue/");
   await page.getByLabel("Select all shown").check();
   expect(await page.evaluate(() => document.documentElement.scrollWidth), "bulk bar").toBeLessThanOrEqual(360);
+});
+
+test("regenerate and apply rules keep the user's own CRM edits and draft", async ({ page }) => {
+  await signIn(page);
+  await lead(page, "L-04");
+  await page.getByLabel("Next step").fill("Call on Friday after lunch");
+  await page.getByRole("button", { name: "Regenerate" }).click();
+  await expect(page.getByLabel("Next step")).toHaveValue("Call on Friday after lunch");
+  await page.getByLabel("Draft reply (editable)").fill("Written by hand");
+  await page.goto("/app/scoring/");
+  await page.getByLabel("Hot from (score)").fill("99");
+  await page.getByLabel("Warm from (score)").fill("98");
+  await page.getByRole("button", { name: "Preview changes" }).click();
+  await expect(page.getByText(/you edited yourself are kept/)).toBeVisible();
+  await page.getByRole("button", { name: "Apply rules" }).click();
+  await lead(page, "L-04");
+  await expect(page.getByLabel("Draft reply (editable)")).toHaveValue("Written by hand");
+  await expect(page.getByLabel("Next step")).toHaveValue("Call on Friday after lunch");
+});
+
+test("undo reverts only that action and is logged", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/app/queue/");
+  await expect(page.locator("a[data-lead]").first()).toBeVisible();
+  const star = page.getByRole("button", { name: /^Star / });
+  const target = page.getByRole("list", { name: "Leads", exact: true }).locator("li").first();
+  await target.getByRole("checkbox").check();
+  const name = (await star.first().getAttribute("aria-label"))!;
+  await page.getByRole("group", { name: "Bulk actions" }).getByRole("button", { name: "Archive" }).click();
+  const other = page.getByRole("list", { name: "Leads", exact: true }).locator("li").first().getByRole("button", { name: /^Star / });
+  const otherName = (await other.getAttribute("aria-label"))!;
+  const was = await other.getAttribute("aria-pressed");
+  await other.click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: otherName, exact: true })).toHaveAttribute("aria-pressed", was === "true" ? "false" : "true");
+  await page.getByRole("link", { name: /Activity/ }).first().click();
+  await expect(page.getByRole("cell", { name: "undone" })).toBeVisible();
+});
+
+test("palette reset asks before deleting", async ({ page }) => {
+  await signIn(page);
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox", { name: /Search pages/ }).fill("reset");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: "Reset the demo workspace?" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page).toHaveURL(/\/app\/$/);
+  expect(await page.evaluate((k) => localStorage.getItem(k), KEY)).not.toBeNull();
+});
+
+for (const how of ["sign out", "reset"] as const) test(`own API key is forgotten after ${how}`, async ({ page }) => {
+  await signIn(page);
+  await page.getByRole("link", { name: "Settings", exact: true }).first().click();
+  await page.getByRole("radio", { name: "Use my own key" }).click();
+  await page.getByLabel("API key").fill("sk-test-not-real-123");
+  if (how === "sign out") {
+    await page.getByRole("button", { name: /Account menu/ }).click();
+    await page.getByRole("button", { name: "Sign out" }).click();
+  } else {
+    await page.getByRole("button", { name: "Reset demo data" }).click();
+    await page.getByRole("button", { name: "Reset", exact: true }).click();
+  }
+  // client-side navigation only: a full load would clear memory by itself
+  await page.getByRole("button", { name: /Continue as Rhea/ }).click();
+  await page.getByRole("link", { name: "Settings", exact: true }).first().click();
+  await expect(page.getByRole("radio", { name: "Use my own key" })).not.toBeChecked();
+  await page.getByRole("radio", { name: "Use my own key" }).click();
+  await expect(page.getByLabel("API key")).toHaveValue("");
+});
+
+test("360px: filters collapse, the drawer takes focus, the chart stays readable", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await signIn(page);
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  const drawer = page.getByRole("dialog", { name: "Navigation" });
+  await expect(drawer.locator("a").first()).toBeFocused();
+  for (let i = 0; i < 16; i++) await page.keyboard.press("Tab");
+  expect(await page.evaluate(() => !document.activeElement?.closest("main, header"))).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await page.goto("/app/queue/");
+  await expect(page.locator("a[data-lead]").first()).toBeInViewport();
+  await expect(page.getByLabel("Tier")).toBeHidden();
+  await page.getByRole("button", { name: /Filters and sort/ }).click();
+  await expect(page.getByLabel("Tier")).toBeVisible();
+  await page.goto("/app/analytics/");
+  expect((await page.locator("svg[role=img].w-full").first().boundingBox())!.width).toBeGreaterThanOrEqual(520);
+});
+
+test("viewer is not offered adding a lead; old saved data is removed", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("leadlens:v1", "{}"));
+  await signIn(page, "Mina");
+  await expect(page.getByRole("link", { name: "Add a lead" })).toHaveCount(0);
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox", { name: /Search pages/ }).fill("add a lead");
+  await expect(page.getByRole("option", { name: /Add a lead/ })).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("leadlens:v1"))).toBeNull();
 });
