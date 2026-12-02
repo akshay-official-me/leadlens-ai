@@ -1,8 +1,7 @@
 # leadlens-ai PROGRESS
-Done (1 Dec 2026): v1 built locally, not pushed or deployed (Tech Lead does that). Sample-data enrichment, explainable fit/intent/urgency score, 4-step trace, two approval gates (reply, CRM record), CSV/JSON export, audit log, labelled impact EXAMPLE, BYOK reply drafting, own identity (warm paper + vermilion; Bricolage Grotesque / Hanken Grotesk / JetBrains Mono).
-Gates: lint, 27 unit, build, 9 e2e + 4 axe (light/dark x 1280/360, all tabs). Screenshots in docs/design-review/.
-Decisions: scoring always rules; demo draft is a labelled template; keys never persisted; no email sending.
-Known: BYOK only mock-tested; Firefox/WebKit/Lighthouse not run; custom leads not persisted.
-Next: QA PASS, then push + deploy by Tech Lead; run the CSP check in README.
-
-v2 (1 Dec 2026, after QA design FAIL): new identity (graphite/porcelain + acid-lime, Instrument Serif + Schibsted Grotesk + IBM Plex Mono, score-dial signature, ranked-queue hero from real data). Top lead auto-selected; 360px tap scrolls to detail; CSP connect-src limited to the 3 AI providers; placeholder regex tolerant; live mode can re-run a demo result. Gates green; screenshots docs/design-review/v2-*. Not pushed/deployed.
+Done (2 Dec 2026): upgraded to the PRODUCT-UPGRADE bar: landing, demo sign-in, onboarding, queue, lead detail, history, analytics, scoring preview, activity, simulated team/billing/integrations, settings, palette, shortcuts, share, print, exports. Graphite/lime identity kept.
+Gates: lint, tsc, 41 unit, build, 18 e2e + 4 axe (light/dark x 1280/360, all routes). Screenshots docs/design-review/ (older ones in old*/).
+Decisions: scoring stays rules; state v3 in localStorage "leadlens:v3" (older saved data is not migrated); roles checked in lib/actions.ts; demo draft is a labelled template; keys never persisted; no email or CRM writes.
+Unverified: BYOK against a real provider (mock only); Firefox/WebKit/Lighthouse; screen reader; competitor facts marked unverified in research/COMPETITORS.md.
+Deploy: wrangler pages deploy out --project-name leadlens-ai --branch main, then README header check.
+Next: QA review of the upgrade.

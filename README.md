@@ -2,14 +2,18 @@
 
 **Demo project** (portfolio, MIT). A lead qualifier and CRM-prep agent for a **fictional** agency, Calloway Growth Studio. All leads, companies and people are made up. No real clients, PII or results are behind it.
 
+Live: https://leadlens-ai.pages.dev (click "Open the live demo", pick a sample teammate).
+
 ## What it does
-- Eight sample inbound leads (web form and email) plus your own.
-- Scores each lead 0-100 on **fit** (40), **intent** (40) and **urgency** (20), with a stated reason for every point, then tiers it Hot / Warm / Cold / Not a lead. Spam and job enquiries are disqualified.
-- A visible agent trace: `enrich` → `score` → `draft_reply` → `crm_record`, each step labelled with its source.
-- **Two human approval gates**, separate: nothing is "sent" until a reviewer approves the (editable) reply, and no CRM record is added to the export until a reviewer approves the (editable) record. A reply that still contains the `[calendar link]` placeholder cannot be approved.
-- Export of approved records as **CSV or JSON** in a CRM-style layout (a file format, not a CRM integration). Cells that could act as spreadsheet formulas are neutralised.
-- Audit log (browser localStorage only). A response-time / revenue panel that is an **example** with editable assumptions, not a measurement.
-- Light/dark, 360px layout, axe 0 violations in tests.
+- Multi-page workspace: landing, one-click demo sign-in (admin, sales rep, viewer), first-run guide, overview, lead queue, lead detail, history, analytics, scoring rules, activity.
+- Scores each lead 0-100 on **fit** (40), **intent** (40) and **urgency** (20), with a reason for every point, a confidence level, and the matched words highlighted in the message. Spam and job enquiries are disqualified.
+- A visible run trace: `enrich` → `score` → `draft_reply` → `crm_record`, each step labelled with its source. Edit a message and re-score, or regenerate a template reply.
+- **Two separate human approvals**: the reply and the CRM record. A reply with the `[calendar link]` placeholder cannot be approved.
+- Queue search, filters, sort, stars, bulk assign and archive (only on rows you can see), reply targets by tier on a sample clock, command palette (⌘K) and keyboard shortcuts.
+- Scoring rules an admin can edit, with a preview of which open leads would move before applying.
+- Exports (queue, CRM, activity and daily CSV; CRM JSON), print/PDF, read-only share links that carry no email address or message.
+- Analytics computed from the sample workspace, plus a response-time calculator labelled as an **example**.
+- Team, billing, integrations/API keys and the activity log are **simulated** and say so on screen.
 
 ## Honest about what is real
 | Part | What it is |
@@ -18,6 +22,9 @@
 | Scoring | Deterministic, transparent rules in code in both modes. The model never sets a score. |
 | Reply draft, demo mode (default) | Fixed **templates** filled with lead details. Not an LLM. |
 | Reply draft, bring your own key | Your OpenAI/Anthropic/Gemini key calls the provider directly from your browser to draft the reply. The key lives in memory only, never in storage or a server. **Only mock-tested; never run against a real provider.** |
+| Streaming effect | Regenerate reveals the finished template text gradually. No model is generating it. |
+| Accounts, roles, team, billing, integrations | Simulated in the browser. Roles are not a security boundary. |
+| Share links | The summary travels in the link, unsigned; anyone can alter it. The page says so. |
 | "Send" | The demo has no email sending. Approving a reply records it in the audit log. |
 
 ## Architecture
@@ -44,7 +51,8 @@ Static export: the site is `out/`.
 
 ## Limits
 - The scoring rules are keyword and sample-table based. They will miss unusual wording; they are meant to be explainable, not clever. The target profile and thresholds are made up.
-- Enrichment knows seven fictional domains only; other domains show "unfound" and fit stays unverified.
+- Enrichment knows only the built-in fictional domains; other domains show "unfound" and fit stays unverified.
+- Data lives in one browser (localStorage). There is no backend, sync or real sign-in.
 - Live mode is mock-tested only. Firefox, WebKit and Lighthouse were not run.
 - The revenue panel's "lift from faster replies" is a placeholder assumption, not a research figure.
 
