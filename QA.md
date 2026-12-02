@@ -1,3 +1,52 @@
+# QA: leadlens-ai eb4ac21, upgraded build (2 Dec 2026, QA & Security Engineer)
+
+**Verdict: FAIL.** Security headers, gates and tests pass, but users can silently lose work (1-3), reset has an unconfirmed path (4) and the API key survives sign-out (5).
+**Design review: no generic AI look: PASS.** Live https://leadlens-ai.pages.dev checked against a clean clone of eb4ac21 (the 8 JS chunks referenced by the landing page match byte for byte).
+
+## Must fix (all reproduced on live)
+| # | Defect | File and suggested fix |
+|---|---|---|
+| 1 | **Regenerate wipes CRM record edits.** L-04: set stage Nurture, own next step and notes, press Regenerate (a reply button): all three revert, stage back to "Sales qualified", no warning. "Run with my model" does the same to notes. | `src/lib/actions.ts` `fromRun`: `regenerate` and `applyRun` should replace only run and draft and keep `l.record`. |
+| 2 | **Applying scoring rules overwrites hand-written drafts** on every open lead whose score or tier moves (L-04 edited reply replaced by the template). By code, CRM edits go too. The preview does not say so. | `actions.ts` `applyRules`/`rerun`: keep user-edited draft and record fields (track an `edited` flag), or list them in the preview as "will be replaced". Re-score should keep them too. |
+| 3 | **Undo rolls back the whole workspace.** Archive L-01, star L-04 within 7 s, press Undo on the archive toast: the star is lost. By code, a later approval and its audit entry would be erased the same way. | `src/components/app/workspace.tsx` `useAct` (`update(() => s)`): undo only the leads/fields that action changed, on the latest state, and append an "undone" audit entry. Same pattern for member remove and key revoke. |
+| 4 | **Command palette "Reset demo data" runs instantly** (type "reset", Enter): workspace deleted, sent to sign-in. Settings asks "This cannot be undone" first. | `src/components/app/shell.tsx` `PaletteBody`: open the same confirm dialog. |
+| 5 | **Own API key survives sign-out.** Rhea enters a key, signs out, Mina (viewer) signs in: the key is still in the field. It is not in storage. | Clear key and set demo mode on sign out (`shell.tsx` UserMenu, `signin.tsx` "Sign out of this browser") and on reset; see `src/lib/ai-settings.tsx`. |
+
+## Should fix (not blocking on their own)
+| # | Defect | File and suggested fix |
+|---|---|---|
+| 6 | 360px analytics: line chart text scales to about 5px, unreadable. At 1280 the "Hot/Warm" end label sits on the line. | `src/components/kit/charts.tsx` LineChart: min width about 520px inside a focusable `overflow-x-auto`, and offset the end label. |
+| 7 | 360px queue: six stacked filters push the first lead below the first screen. | `pages/queue.tsx`: collapse selects behind a "Filters" button below `sm`, or use two columns. |
+| 8 | Mobile nav drawer is `aria-modal` but focus never moves into it; Tab stays behind it (Esc closes). | `shell.tsx`: use the `Dialog` component, or focus the first link and make the page `inert`. |
+| 9 | Viewer: overview "Add a lead" goes to `?new=1` and nothing opens, no explanation. | `pages/overview.tsx`, `shell.tsx` palette: hide or disable without edit rights. |
+| 10 | Returning visitor with older data (`leadlens:v1`): gets sign-in and a fresh sample workspace with no notice; the old key stays, even after Reset. | `src/lib/use-db.ts`: remove `leadlens:v1` on seed and reset; add one line to README Limits. |
+| 11 | 360px activity: lead ref links are 15px tall. | `pages/activity.tsx`: `inline-flex min-h-11 items-center`. |
+| 12 | Tests: `e2e/a11y.spec.ts:17` hardcodes localhost; `e2e/app.spec.ts:104` counts rows before they load (failed on live with 2 workers). | Use the configured `baseURL`; wait for a row before `count()`. |
+
+## Passed
+| Area | Result |
+|---|---|
+| Clean clone | `npm ci`, build, lint, `tsc`, 41 unit, 22 e2e (includes axe, 4 theme/width combinations): all pass. `npm audit` 0. No key patterns in git history. |
+| Live e2e | 22/22 with 1 worker, a11y spec pointed at live. With 2 workers: bulk test race (12) and the axe tests hit localhost. |
+| Flows (own scripts) | Sign-in, sign-out, sign back in; first-run guide 4/4, hide survives reload; queue tier/channel/sort/status filters; team invite; CRM approval survives reload; signed-out `/app` redirects; viewer cannot approve, archive or save settings. Bulk actions, lead evidence, history export, palette, print and simulated screens via e2e. |
+| Damaged data | Junk, `null`, wrong shape: fresh workspace, no page errors. Six field-level corruptions: five render, one (bad evidence quote) shows the "Something went wrong" screen. |
+| Security | CSP (`connect-src` self + 3 providers, `frame-ancestors 'none'`; `script-src` allows inline), nosniff, DENY, referrer policy on live. Demo walk: 0 external requests. Markup in lead text and mocked model output did not execute. Queue CSV formula cells prefixed with `'`. Share page: no email, message or inputs, writes no storage, junk link rejected. |
+| BYOK (mocked) | One request to api.openai.com with the typed key; key not in storage; 401 shows an error with retry. |
+| 360 / 1280, light and dark | No horizontal overflow and no console errors on landing, sign-in and all app routes. |
+| Claims | README and on-screen labels match behaviour for templates, sample enrichment, simulated screens, share links and mock-only live mode. Exception: item 10 versus "Reset" restoring a clean sample workspace. |
+
+## Design review: no generic AI look: PASS
+- Screenshots: `docs/design-review/qa3-{1-landing,2-queue,3-lead,4-analytics}-{light,dark}-{1280,360}.png`.
+- **Identity:** graphite and lime, porcelain paper, Instrument Serif with Schibsted Grotesk and Plex Mono; ranked fit/intent/urgency bars and score ring come from real sample data. No gradient hero, emoji icons or filler.
+- **Type and spacing:** consistent across landing and app; dark theme is designed, not inverted.
+- **Copy and empty states:** specific, fictional company named, sample and simulated labels everywhere.
+- Weak spots are usability at 360px (6, 7), not generic styling.
+
+## Not verified
+Own-key drafting against a real provider; Firefox and WebKit; Lighthouse; screen reader; real print output and PDF; competitor facts in `research/COMPETITORS.md`.
+
+---
+
 # QA: leadlens-ai 903ca04 re-review (1 Dec 2026, QA Engineer 2)
 
 **Verdict: PASS. Functional/security PASS; Design review: no generic AI look: PASS.** Live https://leadlens-ai.pages.dev checked against a clean clone of 903ca04.
