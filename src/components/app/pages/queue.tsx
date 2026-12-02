@@ -32,7 +32,11 @@ export function QueuePage() {
   const [adding, setAdding] = useState(false);
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  const [more, setMore] = useState(false);
   const edit = allowed(s, "edit");
+  const base = defaultFilters();
+  const changed = ([...SELECTS.map(([k]) => k), "owner", "sort"] as (keyof Filters)[]).filter((k) => f[k] !== base[k]).length;
+  const selectCls = `${more ? "block" : "hidden"} text-xs text-muted-foreground sm:block`;
   const rows = filterLeads(s, f);
   // Bulk actions only ever touch rows that are both ticked and visible under the current filters.
   const sel = picked.filter((id) => rows.some((r) => r.id === id));
@@ -68,11 +72,12 @@ export function QueuePage() {
         actions={<><Button variant="outline" onClick={exportRows} disabled={!rows.length}><DownloadIcon />Export CSV</Button><Button onClick={() => setAdding(true)} disabled={!edit}><Icon name="plus" size={16} />Add lead</Button></>} />
       <RoleNote need="edit" />
       <Card className="p-3">
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[1.6fr_repeat(5,1fr)]">
-          <label className="block text-xs text-muted-foreground">Search<input ref={search} className={`${inputCls} mt-1`} type="search" placeholder="Name, company, message" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} /></label>
-          {SELECTS.map(([k, label, opts]) => <label key={k} className="block text-xs text-muted-foreground">{label}<select className={`${inputCls} mt-1 text-foreground`} value={f[k] as string} onChange={(e) => setF({ ...f, [k]: e.target.value })}>{opts.map((o) => <option key={o} value={o}>{o === "form" ? "Web form" : o === "email" ? "Email" : o}</option>)}</select></label>)}
-          <label className="block text-xs text-muted-foreground">Owner<select className={`${inputCls} mt-1 text-foreground`} value={f.owner} onChange={(e) => setF({ ...f, owner: e.target.value })}>{["All", ...owners(s.members)].map((o) => <option key={o}>{o}</option>)}</select></label>
-          <label className="block text-xs text-muted-foreground">Sort<select className={`${inputCls} mt-1 text-foreground`} value={f.sort} onChange={(e) => setF({ ...f, sort: e.target.value as Filters["sort"] })}>{SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-[1.6fr_repeat(5,1fr)]">
+          <label className="col-span-2 block text-xs text-muted-foreground sm:col-span-1">Search<input ref={search} className={`${inputCls} mt-1`} type="search" placeholder="Name, company, message" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} /></label>
+          <Button variant="outline" className="col-span-2 sm:hidden" aria-expanded={more} onClick={() => setMore(!more)}><Icon name="filter" size={16} />Filters and sort{changed ? ` (${changed} changed)` : ""}</Button>
+          {SELECTS.map(([k, label, opts]) => <label key={k} className={selectCls}>{label}<select className={`${inputCls} mt-1 text-foreground`} value={f[k] as string} onChange={(e) => setF({ ...f, [k]: e.target.value })}>{opts.map((o) => <option key={o} value={o}>{o === "form" ? "Web form" : o === "email" ? "Email" : o}</option>)}</select></label>)}
+          <label className={selectCls}>Owner<select className={`${inputCls} mt-1 text-foreground`} value={f.owner} onChange={(e) => setF({ ...f, owner: e.target.value })}>{["All", ...owners(s.members)].map((o) => <option key={o}>{o}</option>)}</select></label>
+          <label className={selectCls}>Sort<select className={`${inputCls} mt-1 text-foreground`} value={f.sort} onChange={(e) => setF({ ...f, sort: e.target.value as Filters["sort"] })}>{SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
           <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="h-4 w-4" checked={f.starred} onChange={(e) => setF({ ...f, starred: e.target.checked })} />Starred only</label>

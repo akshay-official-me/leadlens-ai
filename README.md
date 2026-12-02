@@ -53,6 +53,7 @@ Static export: the site is `out/`.
 - The scoring rules are keyword and sample-table based. They will miss unusual wording; they are meant to be explainable, not clever. The target profile and thresholds are made up.
 - Enrichment knows only the built-in fictional domains; other domains show "unfound" and fit stays unverified.
 - Data lives in one browser (localStorage). There is no backend, sync or real sign-in.
+- Data saved by the first version of this demo is not carried over; it is deleted when the new sample workspace is saved or reset.
 - Live mode is mock-tested only. Firefox, WebKit and Lighthouse were not run.
 - The revenue panel's "lift from faster replies" is a placeholder assumption, not a research figure.
 

@@ -25,22 +25,28 @@ export function Fig({ title, note, children, table }: { title: string; note?: st
 export type Pt = { x: string; a: number; b?: number };
 /** Two-series line chart (created = ink, resolved = accent), direct labels at the line ends instead of a legend. */
 export function LineChart({ data, aLabel, bLabel, label }: { data: Pt[]; aLabel: string; bLabel?: string; label: string }) {
-  const W = 640, H = 220, P = { l: 28, r: 18, t: 24, b: 26 };
+  const W = 640, H = 220, P = { l: 32, r: 104, t: 24, b: 28 };
   const max = Math.max(4, ...data.map((d) => Math.max(d.a, d.b ?? 0)));
   const nice = Math.ceil(max / 4) * 4;
   const x = (i: number) => P.l + (i * (W - P.l - P.r)) / Math.max(1, data.length - 1);
   const y = (v: number) => H - P.b - (v / nice) * (H - P.t - P.b);
   const path = (k: "a" | "b") => data.map((d, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y((d[k] ?? 0)).toFixed(1)}`).join("");
   const last = data[data.length - 1];
+  // End labels sit to the right of the last points, pushed apart when the two series finish close together.
+  const ya = last ? y(last.a) : 0, yb = last ? y(last.b ?? 0) : 0;
+  const gap = bLabel && Math.abs(ya - yb) < 16 ? (16 - Math.abs(ya - yb)) / 2 : 0;
+  const aFirst = ya <= yb;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} className="h-auto w-full">
-      {[0, 1, 2, 3, 4].map((i) => { const v = (nice / 4) * i; return <g key={i}><line x1={P.l} x2={W - P.r} y1={y(v)} y2={y(v)} stroke="var(--border)" strokeWidth="1" /><text x={P.l - 6} y={y(v) + 3} textAnchor="end" fontSize="10" fill="var(--muted-foreground)">{v}</text></g>; })}
-      {data.map((d, i) => (i % 2 === 0 || data.length < 8) && <text key={d.x} x={x(i)} y={H - 8} textAnchor="middle" fontSize="10" fill="var(--muted-foreground)">{d.x.slice(5)}</text>)}
+    <div className="relative overflow-x-auto" tabIndex={0} role="region" aria-label={`${label}: chart, scrolls sideways on narrow screens`}>
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} className="h-auto w-full min-w-[560px]">
+      {[0, 1, 2, 3, 4].map((i) => { const v = (nice / 4) * i; return <g key={i}><line x1={P.l} x2={W - P.r} y1={y(v)} y2={y(v)} stroke="var(--border)" strokeWidth="1" /><text x={P.l - 6} y={y(v) + 4} textAnchor="end" fontSize="12" fill="var(--muted-foreground)">{v}</text></g>; })}
+      {data.map((d, i) => (i % 2 === 0 || data.length < 8) && <text key={d.x} x={x(i)} y={H - 8} textAnchor="middle" fontSize="12" fill="var(--muted-foreground)">{d.x.slice(5)}</text>)}
       {bLabel && <path d={path("b")} fill="none" stroke="var(--accent)" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />}
       <path d={path("a")} fill="none" stroke="var(--primary)" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
-      {last && <><circle cx={x(data.length - 1)} cy={y(last.a)} r="3.5" fill="var(--primary)" /><text x={x(data.length - 1) - 6} y={y(last.a) - 8} textAnchor="end" fontSize="11" fontWeight="600" fill="var(--primary)">{aLabel} {last.a}</text></>}
-      {last && bLabel && <><circle cx={x(data.length - 1)} cy={y(last.b ?? 0)} r="3.5" fill="var(--accent)" /><text x={x(data.length - 1) - 6} y={y(last.b ?? 0) + 16} textAnchor="end" fontSize="11" fontWeight="600" fill="var(--accent)">{bLabel} {last.b ?? 0}</text></>}
+      {last && <><circle cx={x(data.length - 1)} cy={y(last.a)} r="3.5" fill="var(--primary)" /><text x={x(data.length - 1) + 9} y={ya + 4 + (aFirst ? -gap : gap)} fontSize="13" fontWeight="600" fill="var(--primary)">{aLabel} {last.a}</text></>}
+      {last && bLabel && <><circle cx={x(data.length - 1)} cy={y(last.b ?? 0)} r="3.5" fill="var(--accent)" /><text x={x(data.length - 1) + 9} y={yb + 4 + (aFirst ? gap : -gap)} fontSize="13" fontWeight="600" fill="var(--accent)">{bLabel} {last.b ?? 0}</text></>}
     </svg>
+    </div>
   );
 }
 
