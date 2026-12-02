@@ -45,6 +45,7 @@ export function ScoringPage() {
           {!shown ? <p className="mt-2 text-sm text-muted-foreground">Change a rule, then preview. Nothing is saved until you apply.</p> : changes.length === 0 ? <p className="mt-2 text-sm">No open lead would change score or tier.</p> : (
             <>
               <p className="mt-2 text-sm"><Badge tone="warn">Not applied yet</Badge> {changes.length} open lead(s) would change.</p>
+              <p className="mt-1 text-sm text-muted-foreground">Template drafts and generated CRM fields follow the new score. Drafts and CRM fields you edited yourself are kept.</p>
               <ul className="mt-3 divide-y divide-border">{changes.map((c) => <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><Link href={`/app/lead/?id=${c.id}`} className="inline-flex min-h-11 items-center text-sm underline underline-offset-4">{c.name}</Link><span className="flex items-center gap-1.5"><TierBadge tier={c.from} total={c.fromTotal} /><span className="text-xs">to</span><TierBadge tier={c.to} total={c.toTotal} /></span></li>)}</ul>
             </>
           )}

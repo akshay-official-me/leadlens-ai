@@ -4,7 +4,7 @@ import { enrich, parseBudget, scoreLead } from "@/lib/score";
 import { heuristicDeps, runAgent, templateReply, firstName, CAL } from "@/lib/agent";
 import { buildRecord, safeCell, toCsv, toJson } from "@/lib/crm";
 import { type State, MAX_AUDIT, addAudit, emptyState, parseState, validateLead, validateRecord, validateReply, validateRules, validateLink } from "@/lib/db";
-import { addLead, applyRules, assign, decideCrm, decideReply, editMessage, previewRules, regenerate, reopen, saveDraft, saveRecord, saveSettings, setArchived, approvedRecords } from "@/lib/actions";
+import { addLead, applyRun, applyRules, assign, liveRun, removeMember, revokeKey, toggleStar, undoChange, decideCrm, decideReply, editMessage, previewRules, regenerate, reopen, saveDraft, saveRecord, saveSettings, setArchived, approvedRecords } from "@/lib/actions";
 import { seedState } from "@/lib/seed";
 import { analytics } from "@/lib/analytics";
 import { defaultFilters, filterLeads, slaOf, statusOf } from "@/lib/queue";
@@ -175,4 +175,80 @@ describe("impact example", () => {
 });
 describe("live reply parsing", () => {
   it("accepts JSON and rejects junk", () => { expect(parseReply('```json\n{"reply":"Hi there"}\n```')).toBe("Hi there"); expect(() => parseReply("no json")).toThrow(); expect(() => parseReply('{"reply":""}')).toThrow(); });
+});
+
+describe("QA regressions: user edits survive new runs, undo is surgical", () => {
+  const admin = () => ({ ...seedState(), me: "m-rhea" });
+  const edits = { stage: "Nurture", nextStep: "Call on Friday after lunch", notes: "My own note" };
+  const strict = { ...DEFAULT_RULES, hotAt: 99, warmAt: 98 };
+
+  it("regenerate and a live run keep CRM record edits", async () => {
+    let s = saveRecord(admin(), "L-04", edits).s;
+    s = regenerate(s, "L-04").s;
+    expect(s.leads["L-04"].record).toMatchObject(edits);
+    const run = await liveRun(s, "L-04", heuristicDeps);
+    expect(applyRun(s, "L-04", run).s.leads["L-04"].record).toMatchObject(edits);
+  });
+
+  it("applying rules keeps a hand-written draft and CRM edits, and updates untouched ones", () => {
+    let s = saveDraft(saveRecord(admin(), "L-04", edits).s, "L-04", "Written by hand").s;
+    const ids = previewRules(s, strict).map((c) => c.id);
+    expect(ids).toContain("L-04");
+    const other = ids.find((i) => i !== "L-04" && s.leads[i].run.reply)!;
+    const n = applyRules(s, strict).s;
+    expect(n.leads["L-04"].draft).toBe("Written by hand");
+    expect(n.leads["L-04"].record).toMatchObject(edits);
+    expect(n.leads["L-04"].record.tier).toBe(n.leads["L-04"].run.score.tier);
+    expect(n.leads[other].draft).not.toBe(s.leads[other].draft);
+    expect(n.leads[other].record.stage).toBe(n.leads[other].run.record.stage);
+    // a second re-score still keeps them
+    s = applyRules(n, DEFAULT_RULES).s;
+    expect(s.leads["L-04"].draft).toBe("Written by hand");
+    expect(s.leads["L-04"].record).toMatchObject(edits);
+  });
+
+  it("undo of archive keeps a later star and approval, and appends to the audit log", () => {
+    const before = admin(), after = setArchived(before, ["L-01"], true).s;
+    let later = toggleStar(after, "L-04").s;
+    later = decideCrm(later, "L-06", "approved").s;
+    const u = undoChange(later, before, after);
+    expect(u.error).toBeUndefined();
+    expect(u.s.leads["L-01"].archived).toBe(false);
+    expect(u.s.leads["L-04"].starred).toBe(!before.leads["L-04"].starred);
+    expect(u.s.leads["L-06"].crm?.status).toBe("approved");
+    expect(u.s.audit.slice(0, later.audit.length)).toEqual(later.audit);
+    expect(u.s.audit.at(-1)).toMatchObject({ event: "undone", detail: "Undid: archived" });
+  });
+
+  it("undo of rules leaves a lead decided since then alone", () => {
+    const before = admin(), after = applyRules(before, strict).s;
+    const [a, b] = previewRules(before, strict).map((c) => c.id).filter((i) => after.leads[i].run.reply);
+    const later = decideReply(after, a, "rejected").s;
+    const u = undoChange(later, before, after).s;
+    expect(u.rules).toEqual(before.rules);
+    expect(u.leads[a]).toEqual(later.leads[a]);
+    expect(u.leads[b]).toEqual(before.leads[b]);
+  });
+
+  it("undo of a rejection works after the other gate was decided", () => {
+    const before = admin(), after = decideCrm(before, "L-01", "rejected").s;
+    const u = undoChange(decideReply(after, "L-01", "rejected").s, before, after).s;
+    expect(u.leads["L-01"].crm).toBeUndefined();
+    expect(u.leads["L-01"].reply?.status).toBe("rejected");
+  });
+
+  it("undo of member removal and key revoke restores only that item", () => {
+    const base = admin();
+    const extra = { id: "m-x", name: "x", email: "x@calloway.example", role: "rep" as const, status: "invited" as const };
+    const key = { id: "k-1", name: "one", prefix: "ll_demo_aaaa", createdAt: "2026-12-01" };
+    const before = { ...base, members: [...base.members, extra], apiKeys: [key] };
+    for (const [act, get] of [[(s: State) => removeMember(s, "m-x"), (s: State) => s.members.some((m) => m.id === "m-x")], [(s: State) => revokeKey(s, "k-1"), (s: State) => s.apiKeys.length === 1]] as const) {
+      const after = act(before).s;
+      expect(get(after)).toBe(false);
+      const u = undoChange(toggleStar(after, "L-04").s, before, after).s;
+      expect(get(u)).toBe(true);
+      expect(u.leads["L-04"].starred).toBe(!before.leads["L-04"].starred);
+      expect(u.audit.at(-1)?.event).toBe("undone");
+    }
+  });
 });

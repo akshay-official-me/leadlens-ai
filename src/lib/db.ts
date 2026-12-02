@@ -13,6 +13,8 @@ export type CrmDecision = { status: Gate; at: string; by: string };
 export type LeadRec = Lead & {
   owner: string; starred: boolean; archived: boolean; custom?: boolean;
   run: Run; draft: string; record: CrmRecord; variant: number;
+  /** CRM fields a person has set. They stay theirs even if a later run happens to generate the same value. */
+  pinned?: string[];
   reply?: ReplyDecision; crm?: CrmDecision;
 };
 export type AuditEntry = { id: number; at: string; ref: string; event: string; detail: string; actor: string };

@@ -1,6 +1,6 @@
 "use client";
 import { createContext, useCallback, useContext } from "react";
-import type { Result } from "@/lib/actions";
+import { undoChange, type Result } from "@/lib/actions";
 import type { State } from "@/lib/db";
 import { useToast } from "@/components/kit/toast";
 
@@ -19,8 +19,14 @@ export function useAct() {
   return useCallback((fn: (s: State) => Result, ok?: string, undoable?: boolean): boolean => {
     const r = fn(s);
     if (r.error) { toast(r.error, { tone: "bad" }); return false; }
-    update((x) => fn(x).s);
-    if (ok) toast(ok, undoable ? { undo: () => update(() => s) } : undefined);
+    let before = s, after = r.s;
+    update((x) => { before = x; after = fn(x).s; return after; });
+    const undo = () => {
+      let error: string | undefined;
+      update((x) => { const u = undoChange(x, before, after); error = u.error; return u.s; });
+      toast(error ?? "Undone", error ? { tone: "bad" } : undefined);
+    };
+    if (ok) toast(ok, undoable ? { undo } : undefined);
     return true;
   }, [s, update, toast]);
 }

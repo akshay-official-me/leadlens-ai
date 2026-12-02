@@ -1,11 +1,12 @@
 "use client";
+import { revokeKey } from "@/lib/actions";
 import { useState } from "react";
 import { Badge, Button, Card, Dialog, Field, PageHeader, inputCls } from "@/components/kit/ui";
 import { Icon } from "@/components/kit/icons";
 import { useToast } from "@/components/kit/toast";
 import { addAudit, me } from "@/lib/db";
 import { RoleNote } from "../parts";
-import { useWorkspace } from "../workspace";
+import { useAct, useWorkspace } from "../workspace";
 
 const LIST = [
   { id: "form", name: "Website form", blurb: "Would push form submissions into the queue." },
@@ -17,6 +18,7 @@ const rand = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) =>
 export function IntegrationsPage() {
   const { s, update } = useWorkspace();
   const toast = useToast();
+  const act = useAct();
   const admin = me(s)?.role === "admin";
   const [open, setOpen] = useState(false); const [name, setName] = useState(""); const [secret, setSecret] = useState<string | null>(null); const [err, setErr] = useState("");
   const close = () => { setOpen(false); setSecret(null); setName(""); setErr(""); };
@@ -29,7 +31,7 @@ export function IntegrationsPage() {
     update((x) => addAudit({ ...x, apiKeys: [...x.apiKeys, { id: `k-${Date.now()}`, name: name.trim().slice(0, 60), prefix: key.slice(0, 12), createdAt: new Date().toISOString() }] }, "integrations", "demo API key created", name.trim()));
     setSecret(key); setErr("");
   };
-  const revoke = (id: string) => { const prev = s.apiKeys; update((x) => addAudit({ ...x, apiKeys: x.apiKeys.filter((k) => k.id !== id) }, "integrations", "demo API key revoked", prev.find((k) => k.id === id)?.name ?? id)); toast("Key revoked", { undo: () => update((x) => ({ ...x, apiKeys: prev })) }); };
+  const revoke = (id: string) => act((x) => revokeKey(x, id), "Key revoked", true);
   const copy = async (v: string) => { try { await navigator.clipboard.writeText(v); toast("Copied"); } catch { toast("Copy is blocked here. Select the text instead.", { tone: "bad" }); } };
   return (
     <>

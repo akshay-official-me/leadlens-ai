@@ -1,17 +1,19 @@
 "use client";
+import { removeMember } from "@/lib/actions";
 import { useState } from "react";
 import { Badge, Button, Card, Dialog, Field, PageHeader, inputCls } from "@/components/kit/ui";
 import { Icon } from "@/components/kit/icons";
 import { useToast } from "@/components/kit/toast";
 import { ROLE_LABEL, addAudit, me, type Role } from "@/lib/db";
 import { RoleNote } from "../parts";
-import { useWorkspace } from "../workspace";
+import { useAct, useWorkspace } from "../workspace";
 
 const HELP: Record<Role, string> = { admin: "Everything, including scoring rules, team, keys and reset.", rep: "Add, assign and edit leads, approve replies and CRM records, edit settings.", viewer: "Read only." };
 const ROLES = Object.keys(ROLE_LABEL) as Role[];
 export function TeamPage() {
   const { s, update } = useWorkspace();
   const toast = useToast();
+  const act = useAct();
   const admin = me(s)?.role === "admin";
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState(""); const [role, setRole] = useState<Role>("rep"); const [err, setErr] = useState("");
@@ -24,7 +26,7 @@ export function TeamPage() {
     setOpen(false); setEmail(""); setErr(""); toast("Invite saved. No email is sent in this demo.");
   };
   const setRoleOf = (id: string, r: Role) => update((x) => addAudit({ ...x, members: x.members.map((m) => (m.id === id ? { ...m, role: r } : m)) }, "team", "role changed", `${x.members.find((m) => m.id === id)?.name} → ${ROLE_LABEL[r]}`));
-  const remove = (id: string) => { const prev = s.members; update((x) => addAudit({ ...x, members: x.members.filter((m) => m.id !== id) }, "team", "teammate removed", prev.find((m) => m.id === id)?.name ?? id)); toast("Teammate removed", { undo: () => update((x) => ({ ...x, members: prev })) }); };
+  const remove = (id: string) => act((x) => removeMember(x, id), "Teammate removed", true);
   // The three sample sign-ins stay so the demo roles always work.
   const fixed = (id: string) => id === s.me || ["m-rhea", "m-dan", "m-mina"].includes(id);
   return (
