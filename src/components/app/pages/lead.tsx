@@ -2,13 +2,13 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Badge, Button, Card, Empty, ErrorBox, Field, inputCls } from "@/components/kit/ui";
+import { Badge, Button, Card, Dialog, Empty, ErrorBox, Field, inputCls } from "@/components/kit/ui";
 import { CheckIcon, FormIcon, Icon, MailIcon, ScoreDial } from "@/components/kit/icons";
 import { AIModePanel } from "@/components/kit/ai-mode-panel";
 import { useToast } from "@/components/kit/toast";
-import { applyRun, decideCrm, decideReply, editMessage, isFrozen, liveRun, regenerate, reopen, saveDraft, saveRecord, setArchived, toggleStar } from "@/lib/actions";
+import { applyRun, decideCrm, decideReply, editMessage, handWritten, isFrozen, liveRun, regenerate, reopen, saveDraft, saveRecord, setArchived, toggleStar } from "@/lib/actions";
 import { useAISettings } from "@/lib/ai-settings";
-import { CAL } from "@/lib/agent";
+import { CAL, type Run } from "@/lib/agent";
 import { STAGES, toJson } from "@/lib/crm";
 import { allowed, markStep, validateReply, type LeadRec } from "@/lib/db";
 import { download } from "@/lib/exporter";
@@ -138,6 +138,15 @@ function Detail({ l }: { l: LeadRec }) {
   );
 }
 
+function ReplaceDialog({ open, onKeep, onReplace }: { open: boolean; onKeep: () => void; onReplace: () => void }) {
+  return (
+    <Dialog open={open} onClose={onKeep} title="Replace your edited reply?">
+      <p className="text-sm">A new draft will take the place of the text you wrote. You can undo it right afterwards.</p>
+      <div className="mt-4 flex flex-wrap justify-end gap-2"><Button variant="ghost" onClick={onKeep}>Keep my reply</Button><Button onClick={onReplace}>Replace</Button></div>
+    </Dialog>
+  );
+}
+
 function ReplyCard({ l, edit, decide }: { l: LeadRec; edit: boolean; decide: boolean }) {
   const { s } = useWorkspace();
   const act = useAct();
@@ -153,7 +162,9 @@ function ReplyCard({ l, edit, decide }: { l: LeadRec; edit: boolean; decide: boo
     let at = 0; setTyped(0);
     timer.current = setInterval(() => { at += 12; if (at >= n) stop(); else setTyped(at); }, 24);
   };
-  const regen = () => { setErr(null); const next = regenerate(s, l.id); if (act((x) => regenerate(x, l.id))) reveal(next.s.leads[l.id]?.draft.length ?? 0); };
+  const [asking, setAsking] = useState(false);
+  const replace = () => { setAsking(false); setErr(null); const next = regenerate(s, l.id); if (act((x) => regenerate(x, l.id), "Reply regenerated", true)) reveal(next.s.leads[l.id]?.draft.length ?? 0); };
+  const regen = () => (handWritten(s, l) ? setAsking(true) : replace());
   const status = l.reply?.status;
   const approve = () => { const e = validateReply(l.draft); setErr(e); if (!e) act((x) => decideReply(x, l.id, "approved"), "Reply approved. Demo: nothing is emailed."); };
   return (
@@ -180,6 +191,7 @@ function ReplyCard({ l, edit, decide }: { l: LeadRec; edit: boolean; decide: boo
             <Button variant="outline" disabled={!decide} onClick={() => { setErr(null); act((x) => decideReply(x, l.id, "rejected"), "Reply rejected", true); }}>Reject reply</Button>
             <Button variant="ghost" disabled={!edit || !!l.crm} onClick={regen}><Icon name="refresh" size={16} />Regenerate</Button>
           </div>
+          <ReplaceDialog open={asking} onKeep={() => setAsking(false)} onReplace={replace} />
         </>
       )}
     </Card>
@@ -228,26 +240,39 @@ function LiveRun({ l, edit }: { l: LeadRec; edit: boolean }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const ctl = useRef<AbortController | null>(null);
-  const latest = useRef(act);
-  useEffect(() => { latest.current = act; }, [act]);
+  // The answer arrives later, so it is checked against the lead as it is then, not as it was when the run started.
+  const latest = useRef({ act, s, l });
+  useEffect(() => { latest.current = { act, s, l }; }, [act, s, l]);
+  const [ask, setAsk] = useState<{ run: Run | null; draft: string } | null>(null);
   useEffect(() => () => ctl.current?.abort(), []);
   if (ai.mode !== "byok") return null;
-  const go = async () => {
+  const apply = (run: Run, agreed?: string) => latest.current.act((x) => applyRun(x, l.id, run, agreed), "Draft from your model is ready for review", true);
+  /** `agreed` is the hand-written draft the user already said may be replaced. */
+  const go = async (agreed?: string) => {
     if (!ai.config) { setErr("Enter your API key first."); return; }
     setErr(null); setBusy(true);
     const c = new AbortController(); ctl.current = c;
+    const sent = l;
     try {
       const run = await liveRun(s, l.id, liveDeps(ai.config, c.signal));
-      if (!c.signal.aborted) latest.current((x) => applyRun(x, l.id, run), "Draft from your model is ready for review");
+      if (c.signal.aborted) return;
+      const now = latest.current;
+      if (now.l.subject !== sent.subject || now.l.body !== sent.body) setErr("The message changed while the model was drafting. Nothing changed. Run it again.");
+      else if (!isFrozen(now.l) && handWritten(now.s, now.l) && now.l.draft !== agreed) setAsk({ run, draft: now.l.draft });
+      else apply(run, agreed);
     } catch (e) { if (!c.signal.aborted) setErr(e instanceof Error ? e.message : "The live run failed."); }
     finally { setBusy(false); }
   };
+  /** Asks before sending when there is already hand-written text to lose. */
+  const start = () => (ai.config && handWritten(s, l) ? setAsk({ run: null, draft: l.draft }) : void go());
+  const replace = () => { const p = ask!; setAsk(null); if (p.run) apply(p.run, p.draft); else void go(p.draft); };
   return (
     <div className="space-y-2">
       <p className="text-sm">This sends the lead&apos;s name, company, subject and message to the provider you picked. Scoring stays rule-based.</p>
-      {err && <ErrorBox onRetry={() => void go()}>{err}</ErrorBox>}
+      {err && <ErrorBox onRetry={start}>{err}</ErrorBox>}
       {busy ? <div className="flex items-center gap-2"><p role="status" className="text-sm">Drafting with your model</p><Button variant="outline" onClick={() => { ctl.current?.abort(); setBusy(false); }}>Cancel</Button></div>
-        : <Button disabled={!edit || isFrozen(l) || l.run.reply === null} onClick={() => void go()}>Run with my model</Button>}
+        : <Button disabled={!edit || isFrozen(l) || l.run.reply === null} onClick={start}>Run with my model</Button>}
+      <ReplaceDialog open={!!ask} onKeep={() => setAsk(null)} onReplace={replace} />
     </div>
   );
 }

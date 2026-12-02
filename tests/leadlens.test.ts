@@ -251,4 +251,32 @@ describe("QA regressions: user edits survive new runs, undo is surgical", () => 
       expect(u.audit.at(-1)?.event).toBe("undone");
     }
   });
+
+  it("a live run never replaces hand-written text the user did not agree to lose", async () => {
+    const s = saveDraft(admin(), "L-04", "Written by hand").s;
+    const run = await liveRun(s, "L-04", heuristicDeps);
+    expect(applyRun(s, "L-04", run).error).toMatch(/edited reply was kept/);
+    const typedMore = saveDraft(s, "L-04", "Written by hand, then more").s;
+    expect(applyRun(typedMore, "L-04", run, "Written by hand").s.leads["L-04"].draft).toBe("Written by hand, then more");
+    const done = applyRun(s, "L-04", run, "Written by hand").s;
+    expect(done.leads["L-04"].draft).not.toBe("Written by hand");
+    expect(undoChange(done, s, done).s.leads["L-04"].draft).toBe("Written by hand");
+  });
+
+  it("regenerate can be undone back to the hand-written draft", () => {
+    const s = saveDraft(admin(), "L-04", "Written by hand").s, after = regenerate(s, "L-04").s;
+    const u = undoChange(after, s, after);
+    expect(u.s.leads["L-04"].draft).toBe("Written by hand");
+    expect(u.skipped).toBe(0);
+    const typed = saveDraft(after, "L-04", "Newer text").s, v = undoChange(typed, s, after);
+    expect(v.s.leads["L-04"].draft).toBe("Newer text");
+    expect(v.skipped).toBe(1);
+  });
+
+  it("undo reports leads it skipped because they were decided since", () => {
+    const before = admin(), after = applyRules(before, strict).s;
+    const a = previewRules(before, strict).map((c) => c.id).find((i) => after.leads[i].run.reply)!;
+    expect(undoChange(decideReply(after, a, "rejected").s, before, after).skipped).toBe(1);
+    expect(undoChange(after, before, after).skipped).toBe(0);
+  });
 });

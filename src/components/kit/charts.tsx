@@ -1,5 +1,5 @@
 "use client";
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 
 /** Small dependency-free SVG charts. Colours come from CSS tokens so light and dark are both designed. */
 export function Fig({ title, note, children, table }: { title: string; note?: string; children: React.ReactNode; table?: { head: string[]; rows: (string | number)[][] } }) {
@@ -36,8 +36,11 @@ export function LineChart({ data, aLabel, bLabel, label }: { data: Pt[]; aLabel:
   const ya = last ? y(last.a) : 0, yb = last ? y(last.b ?? 0) : 0;
   const gap = bLabel && Math.abs(ya - yb) < 16 ? (16 - Math.abs(ya - yb)) / 2 : 0;
   const aFirst = ya <= yb;
+  // On narrow screens the chart scrolls: start at the newest days, where the series labels are.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { const el = box.current; if (el) el.scrollLeft = el.scrollWidth; }, [data.length]);
   return (
-    <div className="relative overflow-x-auto" tabIndex={0} role="region" aria-label={`${label}: chart, scrolls sideways on narrow screens`}>
+    <div ref={box} className="relative overflow-x-auto" tabIndex={0} role="region" aria-label={`${label}: chart, scrolls sideways on narrow screens`}>
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} className="h-auto w-full min-w-[560px]">
       {[0, 1, 2, 3, 4].map((i) => { const v = (nice / 4) * i; return <g key={i}><line x1={P.l} x2={W - P.r} y1={y(v)} y2={y(v)} stroke="var(--border)" strokeWidth="1" /><text x={P.l - 6} y={y(v) + 4} textAnchor="end" fontSize="12" fill="var(--muted-foreground)">{v}</text></g>; })}
       {data.map((d, i) => (i % 2 === 0 || data.length < 8) && <text key={d.x} x={x(i)} y={H - 8} textAnchor="middle" fontSize="12" fill="var(--muted-foreground)">{d.x.slice(5)}</text>)}

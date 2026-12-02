@@ -22,9 +22,10 @@ export function useAct() {
     let before = s, after = r.s;
     update((x) => { before = x; after = fn(x).s; return after; });
     const undo = () => {
-      let error: string | undefined;
-      update((x) => { const u = undoChange(x, before, after); error = u.error; return u.s; });
-      toast(error ?? "Undone", error ? { tone: "bad" } : undefined);
+      let error: string | undefined, skipped = 0;
+      update((x) => { const u = undoChange(x, before, after); error = u.error; skipped = u.skipped ?? 0; return u.s; });
+      const done = skipped ? `Undone, except newer changes on ${skipped} ${skipped === 1 ? "lead" : "leads"}, which were kept.` : "Undone";
+      toast(error ?? done, error ? { tone: "bad" } : undefined);
     };
     if (ok) toast(ok, undoable ? { undo } : undefined);
     return true;

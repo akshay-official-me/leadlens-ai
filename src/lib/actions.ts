@@ -23,7 +23,7 @@ function fromRun(s: State, l: LeadRec, run: Run): LeadRec {
   for (const k of pinned) record[k] = l.record[k];
   return { ...l, ...(pinned.length ? { pinned } : {}), run, draft: withLink(run.reply ?? "", s.settings.link), record };
 }
-const handWritten = (s: State, l: LeadRec) => l.draft !== (l.run.reply ?? "") && l.draft !== withLink(l.run.reply ?? "", s.settings.link);
+export const handWritten = (s: State, l: LeadRec) => l.draft !== (l.run.reply ?? "") && l.draft !== withLink(l.run.reply ?? "", s.settings.link);
 /** Re-scoring is not a request for a new reply, so a hand-written draft survives it too. */
 const rescore = (s: State, l: LeadRec): LeadRec => { const n = rerun(s, l); return handWritten(s, l) ? { ...n, draft: l.draft } : n; };
 const leadOf = (l: LeadRec): Lead => ({ id: l.id, channel: l.channel, received: l.received, name: l.name, email: l.email, company: l.company, role: l.role, subject: l.subject, body: l.body, budget: l.budget });
@@ -91,10 +91,12 @@ export function editMessage(s: State, id: string, subject: string, body: string)
 }
 /** Runs a lead through a live provider. The caller applies the returned run with `applyRun`. */
 export const liveRun = (s: State, id: string, deps: Deps) => runAgent(leadOf(s.leads[id]), deps, "live", { rules: s.rules, at: nowIso(s), sender: s.settings.sender });
-export function applyRun(s: State, id: string, run: Run): Result {
+/** `agreed` is the hand-written draft the user said may be replaced. Any other hand-written text is never overwritten. */
+export function applyRun(s: State, id: string, run: Run, agreed?: string): Result {
   const l = s.leads[id];
   if (!l || !allowed(s, "edit")) return fail(s, DENIED);
   if (isFrozen(l)) return fail(s, "The lead was decided while the model was drafting. Nothing changed.");
+  if (handWritten(s, l) && l.draft !== agreed) return fail(s, "Your edited reply was kept. Run the model again to replace it.");
   return { s: addAudit(put(s, fromRun(s, l, run)), id, "live draft", `Reply source: ${run.replySource}`) };
 }
 export type NewLead = { name: string; email: string; company: string; role: string; subject: string; body: string };
@@ -171,17 +173,17 @@ export function revokeKey(s: State, id: string): Result {
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 type Bag = Record<string, unknown>;
 /** Puts back only the keys the action changed, and only where nobody has changed them since. */
-function revert(latest: object, before: object, after: object): { value: Bag; count: number } {
+function revert(latest: object, before: object, after: object): { value: Bag; count: number; kept: number } {
   const l = latest as Bag, b = before as Bag, a = after as Bag, value = { ...l };
-  let count = 0;
+  let count = 0, kept = 0;
   for (const k of new Set([...Object.keys(b), ...Object.keys(a)])) {
     if (same(b[k], a[k])) continue;
-    if (k === "record") { const r = revert(l[k] as Bag, b[k] as Bag, a[k] as Bag); value[k] = r.value; count += r.count; continue; }
-    if (!same(l[k], a[k])) continue;
+    if (k === "record") { const r = revert(l[k] as Bag, b[k] as Bag, a[k] as Bag); value[k] = r.value; count += r.count; kept += r.kept; continue; }
+    if (!same(l[k], a[k])) { if (!same(l[k], b[k])) kept++; continue; }
     if (b[k] === undefined) delete value[k]; else value[k] = b[k];
     count++;
   }
-  return { value, count };
+  return { value, count, kept };
 }
 const restore = <T extends { id: string }>(latest: T[], before: T[], after: T[]) => {
   const out = [...latest];
@@ -190,20 +192,21 @@ const restore = <T extends { id: string }>(latest: T[], before: T[], after: T[])
 };
 /**
  * Undoes one action (the difference between `before` and `after`) on top of the latest state. Later work is never
- * rolled back, and the audit log only grows.
+ * rolled back, and the audit log only grows. `skipped` counts leads where newer work stopped some or all of the undo.
  */
-export function undoChange(latest: State, before: State, after: State): Result {
+export function undoChange(latest: State, before: State, after: State): Result & { skipped?: number } {
   const teamChange = !same(before.members, after.members) || !same(before.apiKeys, after.apiKeys);
   if (!allowed(latest, teamChange ? "team" : !same(before.rules, after.rules) ? "rules" : "edit")) return fail(latest, DENIED);
-  let n = latest, count = 0;
+  let n = latest, count = 0, skipped = 0;
   for (const id of after.order) {
     const b = before.leads[id], a = after.leads[id], l = n.leads[id];
     if (!b || !l || same(b, a)) continue;
     const rescored = !same(b.run, a.run);
     // A decision made since then must stay attached to what its reviewer saw.
-    if (rescored && !(same(l.run, a.run) && same(l.reply, a.reply) && same(l.crm, a.crm))) continue;
-    if ((!same(b.record, a.record) || b.owner !== a.owner) && !same(l.crm, a.crm)) continue;
+    if (rescored && !(same(l.run, a.run) && same(l.reply, a.reply) && same(l.crm, a.crm))) { skipped++; continue; }
+    if ((!same(b.record, a.record) || b.owner !== a.owner) && !same(l.crm, a.crm)) { skipped++; continue; }
     const r = revert(l, b, a);
+    if (r.kept) skipped++;
     if (r.count) { n = put(n, r.value as unknown as LeadRec); count++; }
   }
   if (!same(before.rules, after.rules) && same(n.rules, after.rules)) { n = { ...n, rules: before.rules }; count++; }
@@ -211,6 +214,6 @@ export function undoChange(latest: State, before: State, after: State): Result {
   count += members.length - n.members.length + (apiKeys.length - n.apiKeys.length);
   if (!count) return fail(latest, "Nothing to undo: it has changed since.");
   const done = after.audit[after.audit.length - 1];
-  return { s: addAudit({ ...n, members, apiKeys }, done?.ref ?? "workspace", "undone", `Undid: ${done?.event ?? "last change"}`) };
+  return { s: addAudit({ ...n, members, apiKeys }, done?.ref ?? "workspace", "undone", `Undid: ${done?.event ?? "last change"}`), skipped };
 }
 export const approvedRecords = (s: State) => s.order.map((i) => s.leads[i]).filter((l) => l.crm?.status === "approved").map((l) => l.record);
