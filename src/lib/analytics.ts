@@ -8,7 +8,7 @@ function funnelOf(all: State["leads"][string][]) {
   const worth = real.filter((l) => l.run.score.tier === "Hot" || l.run.score.tier === "Warm");
   const replied = worth.filter((l) => l.reply?.status === "approved");
   const crm = replied.filter((l) => l.crm?.status === "approved");
-  return [["Inbound", all.length], ["Real leads", real.length], ["Hot or Warm", worth.length], ["Reply approved", replied.length], ["CRM record approved", crm.length]].map(([label, n]) => ({ label: label as string, n: n as number }));
+  return [["Inbound", all.length], ["Real leads", real.length], ["Hot or Warm", worth.length], ["Reply approved", replied.length], ["Both approved", crm.length]].map(([label, n]) => ({ label: label as string, n: n as number }));
 }
 export function analytics(s: State, now: number, days = 15) {
   const all = s.order.map((i) => s.leads[i]);

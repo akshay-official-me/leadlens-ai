@@ -23,12 +23,12 @@ export function AnalyticsPage() {
       <p className="print-only num text-xs">LeadLens AI portfolio demo · SAMPLE data, not real business results</p>
       <p className="mb-4 text-sm"><span className="num text-2xl">{a.inTarget === null ? "n/a" : `${a.inTarget}%`}</span> of approved replies went out within their tier target. Median time to approval: <strong className="num">{a.medianReplyH === null ? "n/a" : `${a.medianReplyH.toFixed(1)} h`}</strong>. {a.overdue ? <span className="text-bad">{a.overdue} open {a.overdue === 1 ? "lead is" : "leads are"} past target.</span> : "No open lead is past target."}</p>
       <div className="grid gap-4 lg:grid-cols-[1fr_1.35fr]">
-        <Fig title="From inbound to CRM" note="Each step is a subset of the one above it.">
+        <Fig title="From inbound to CRM" note="Each step is a subset of the one above it. Both approved means the reply and its CRM record.">
           <ol aria-label="Tier funnel" className="space-y-1">
             {a.funnel.map((x, i) => { const w = a.total ? (x.n / a.total) * 100 : 0; const prev = i ? a.funnel[i - 1].n : 0; return (
               <li key={x.label}>
                 <p className="flex items-baseline justify-between gap-2 text-sm"><span>{x.label}</span><span className="num text-xs text-muted-foreground">{i > 0 && prev > 0 && `${Math.round((x.n / prev) * 100)}% of above · `}<b className="text-base text-foreground">{x.n}</b></span></p>
-                <div aria-hidden className="mt-1 flex h-7 justify-center"><div className="score-track meter h-full rounded-sm border-b-[3px] border-[var(--s-fit)]" style={{ width: `${Math.max(2, w)}%`, transformOrigin: "center" }} /></div>
+                <div aria-hidden className="mt-1 flex h-7 justify-center"><div className="funnel-bar meter h-full rounded-sm" style={{ width: `${Math.max(2, w)}%`, transformOrigin: "center" }} /></div>
               </li>); })}
           </ol>
           <p className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">All leads by tier: {a.tiers.map((t) => <span key={t.label} className="flex items-center gap-1"><TierBadge tier={t.label} total={t.n} /></span>)}</p>
@@ -46,8 +46,9 @@ export function AnalyticsPage() {
             <div aria-hidden className="num !mt-1 grid grid-cols-3 text-[11px] text-muted-foreground"><span>instant</span><span className="text-center">target</span><span className="text-right">2× or later</span></div>
           </div>
         </Fig>
-        <Fig title="Open leads by owner"><HBars label="Open leads by owner" rows={owners} /></Fig>
-        <Fig title="Channels and review outcomes"><HBars label="Channels and review outcomes" rows={[...a.channels, { label: "Replies approved", n: a.approvedReplies }, { label: "Replies rejected", n: a.rejectedReplies }, { label: "CRM approved", n: a.crm }]} /></Fig>
+        <Fig title="Open leads by owner"><HBars label="Open leads by owner" rows={owners} color="var(--bar)" /></Fig>
+        <Fig title="Where leads come from"><HBars label="Where leads come from" rows={a.channels} color="var(--bar)" /></Fig>
+        <Fig title="Review outcomes" note="Counted across all leads. The funnel counts a CRM record only after that lead's reply was approved."><HBars label="Review outcomes" color="var(--bar)" rows={[{ label: "Replies approved", n: a.approvedReplies }, { label: "Replies rejected", n: a.rejectedReplies }, { label: "CRM records approved", n: a.crm }]} /></Fig>
       </div>
       <ImpactExample />
     </>

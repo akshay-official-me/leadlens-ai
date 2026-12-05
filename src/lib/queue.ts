@@ -39,5 +39,5 @@ export function filterLeads(s: State, f: Filters): LeadRec[] {
     if (f.channel !== "All" && l.channel !== f.channel) return false;
     if (f.starred && !l.starred) return false;
     return !q || `${l.id} ${l.name} ${l.company} ${l.email} ${l.subject} ${l.body}`.toLowerCase().includes(q);
-  }).sort((a, b) => (f.sort === "newest" ? receivedMs(b) - receivedMs(a) : f.sort === "due" ? due(a) - due(b) : b.run.score.total - a.run.score.total) || receivedMs(b) - receivedMs(a));
+  }).sort((a, b) => (f.sort === "newest" ? receivedMs(b) - receivedMs(a) : f.sort === "due" ? due(a) - due(b) : b.run.score.total - a.run.score.total || due(a) - due(b)) || receivedMs(b) - receivedMs(a));
 }

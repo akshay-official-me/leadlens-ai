@@ -69,3 +69,9 @@ textarea.grow-field { field-sizing: content; }
   main { max-width: none !important; padding: 0 !important; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Analytics bars use the score palette: ink and lime on paper, lime and teal on graphite. */
+:root { --bar: #1f7f8e; }
+.funnel-bar { background: var(--s-track); border-bottom: 3px solid var(--s-fit); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.dark { --bar: var(--s-int); }
+.dark .funnel-bar { background: var(--s-fit); border-bottom: 0; }
