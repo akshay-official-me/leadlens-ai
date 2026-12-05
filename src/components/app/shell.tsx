@@ -13,12 +13,11 @@ import { ToastProvider, useToast } from "@/components/kit/toast";
 import { WorkspaceCtx } from "./workspace";
 import { ResetDialog } from "./parts";
 
-const NAV = [
-  { href: "/app/", label: "Overview", icon: "home" },
-  { href: "/app/queue/", label: "Lead queue", icon: "inbox" },
+const NAV: { href: string; label: string; icon: string; short?: string }[] = [
+  { href: "/app/", label: "Lead queue", icon: "inbox" },
   { href: "/app/history/", label: "History", icon: "clock" },
   { href: "/app/analytics/", label: "Analytics", icon: "chart" },
-  { href: "/app/scoring/", label: "Scoring rules", icon: "filter" },
+  { href: "/app/scoring/", label: "Scoring rules", short: "Rules", icon: "filter" },
   { href: "/app/activity/", label: "Activity", icon: "shield" },
 ];
 const NAV2 = [
@@ -27,7 +26,6 @@ const NAV2 = [
   { href: "/app/billing/", label: "Usage & billing", icon: "card" },
   { href: "/app/settings/", label: "Settings", icon: "gear" },
 ];
-const LABELS: Record<string, string> = { app: "Workspace", lead: "Lead", ...Object.fromEntries([...NAV, ...NAV2].slice(1).map((n) => [n.href.split("/")[2], n.label])) };
 
 export function AppShell({ children }: { children: ReactNode }) {
   return <ToastProvider><Inner>{children}</Inner></ToastProvider>;
@@ -39,7 +37,6 @@ function Inner({ children }: { children: ReactNode }) {
   const [s, update] = useDb();
   const router = useRouter();
   const path = usePathname();
-  const [crumb, setCrumb] = useState<string | null>(null);
   const [navAt, setNavAt] = useState<string | null>(null);
   const [bellAt, setBellAt] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);
@@ -64,76 +61,73 @@ function Inner({ children }: { children: ReactNode }) {
   const user = s ? me(s) : null;
   if (!s || !user) {
     return (
-      <div className="flex min-h-screen" aria-busy="true">
+      <div className="min-h-screen" aria-busy="true">
         <p className="sr-only" role="status">Loading workspace</p>
-        <div className="hidden w-60 shrink-0 border-r border-border bg-sidebar p-4 lg:block">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="mb-3 h-8" />)}</div>
-        <div className="flex-1 space-y-4 p-6"><Skeleton className="h-8 w-1/3" /><Skeleton className="h-28" /><Skeleton className="h-64" /></div>
+        <div className="rail h-16 bg-sidebar" />
+        <div className="grid gap-4 p-4 lg:grid-cols-[28rem_1fr]"><div className="space-y-3">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-16" />)}</div><Skeleton className="h-96" /></div>
       </div>
     );
   }
   const unread = s.notices.filter((n) => !n.read).length;
   const openCount = filterLeads(s, defaultFilters()).length;
-  const segs = path.split("/").filter(Boolean);
-  const crumbs = segs.map((seg, i) => ({ label: LABELS[seg] ?? seg, href: seg === "lead" ? "/app/queue/" : "/" + segs.slice(0, i + 1).join("/") + "/" }));
-  const active = (h: string) => (h === "/app/" ? path === "/app/" : path.startsWith(h) || (h === "/app/queue/" && path.startsWith("/app/lead")));
-
+  const isQueue = path === "/app/" || path === "/app/queue/";
+  const active = (h: string) => (h === "/app/" ? isQueue || path.startsWith("/app/lead") : path.startsWith(h));
+  const inMore = NAV2.slice(0, 3).some((n) => active(n.href));
   const navLink = (n: (typeof NAV)[number]) => (
     <Link key={n.href} href={n.href} aria-current={active(n.href) ? "page" : undefined} onClick={() => setNavAt(null)}
-      className={cn("flex min-h-11 items-center gap-3 rounded-md px-3 text-sm", active(n.href) ? "bg-card font-semibold shadow-[inset_3px_0_0_var(--primary)]" : "hover:bg-muted")}>
+      className={cn("flex min-h-11 items-center gap-3 rounded-md px-3 text-sm", active(n.href) ? "bg-muted font-semibold shadow-[inset_3px_0_0_var(--primary)]" : "hover:bg-muted")}>
       <Icon name={n.icon} /><span className="flex-1">{n.label}</span>
-      {n.href === "/app/queue/" && openCount > 0 && <span className="num rounded-sm bg-primary px-1.5 py-0.5 text-xs text-primary-foreground">{openCount}<span className="sr-only"> open</span></span>}
     </Link>
   );
-  const sidebar = (
-    <nav aria-label="Main" className="flex h-full flex-col gap-0.5 overflow-y-auto p-3">
-      <Link href="/app/" className="mb-3 flex min-h-11 items-center gap-2.5 px-2"><Mark /><span className="font-display text-2xl">LeadLens</span></Link>
-      {NAV.map(navLink)}
-      <p className="num mt-4 px-3 pb-1 text-[11px] uppercase tracking-widest text-muted-foreground">Workspace</p>
-      {NAV2.map(navLink)}
-      <div className="mt-auto rounded-md border border-border bg-card p-3 text-xs text-muted-foreground">
-        <p className="break-words font-medium text-foreground">{s.settings.workspace}</p>
-        <p>Sample data · fictional agency</p>
-        <p className="mt-1"><button className="min-h-9 underline underline-offset-4" onClick={() => setHelp(true)}>Keyboard shortcuts</button></p>
-      </div>
-    </nav>
+  const tab = (n: (typeof NAV)[number]) => (
+    <Link key={n.href} href={n.href} aria-current={active(n.href) ? "page" : undefined}
+      className={cn("flex h-16 items-center gap-2 border-b-[3px] px-3 text-sm", active(n.href) ? "border-primary font-semibold" : "border-transparent text-muted-foreground hover:text-foreground")}>
+      {n.short ?? n.label}
+      {n.href === "/app/" && openCount > 0 && <span className="num rounded-sm bg-primary px-1.5 text-xs text-primary-foreground">{openCount}<span className="sr-only"> open</span></span>}
+    </Link>
   );
+  const iconBtn = "flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border bg-card hover:bg-muted";
 
   return (
-    <WorkspaceCtx.Provider value={{ s, update, now, setCrumb }}>
+    <WorkspaceCtx.Provider value={{ s, update, now }}>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-md focus:bg-card focus:px-4 focus:py-2">Skip to content</a>
-      <div className="flex min-h-screen">
-        <aside className="sticky top-0 hidden h-screen w-60 shrink-0 border-r border-border bg-sidebar rail lg:block">{sidebar}</aside>
-        <NavDrawer open={navOpen} onClose={() => setNavAt(null)}>{sidebar}</NavDrawer>
-        <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-30 flex min-h-14 items-center gap-2 border-b border-border bg-background px-3 sm:px-5">
-            <button className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border bg-card lg:hidden" aria-label="Open navigation" onClick={() => setNavAt(path)}><Icon name="menu" /></button>
-            <nav aria-label="Breadcrumb" className="hidden min-w-0 flex-1 text-sm sm:block">
-              <ol className="flex items-center gap-1.5 text-muted-foreground">
-                {crumbs.map((c, i) => (
-                  <li key={c.href + i} className="flex min-w-0 items-center gap-1.5">
-                    {i > 0 && <Icon name="chevron" size={12} />}
-                    {i === crumbs.length - 1 && !crumb ? <span aria-current="page" className="truncate font-medium text-foreground">{c.label}</span> : <Link href={c.href} className="truncate hover:text-foreground hover:underline">{i === crumbs.length - 1 ? "Lead queue" : c.label}</Link>}
-                  </li>
-                ))}
-                {crumb && <li className="flex min-w-0 items-center gap-1.5"><Icon name="chevron" size={12} /><span aria-current="page" className="truncate font-medium text-foreground">{crumb}</span></li>}
-              </ol>
-            </nav>
-            <div className="flex-1 sm:hidden" />
-            <button onClick={() => setPalette(true)} className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg border border-border bg-card px-3 text-sm text-muted-foreground hover:bg-muted" aria-label="Open command palette">
-              <Icon name="search" size={16} /><span className="hidden md:inline">Search or jump to</span><kbd className="num hidden rounded border border-border px-1.5 text-xs md:inline">⌘K</kbd>
+      <header className="rail sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-border bg-sidebar px-3 sm:px-5">
+        <Link href="/app/" aria-label="LeadLens home" className="mr-2 flex min-h-11 items-center gap-2.5"><Mark /><span className="font-display text-2xl max-[420px]:hidden">LeadLens</span></Link>
+        <nav aria-label="Main" className="hidden items-center lg:flex">
+          {NAV.map(tab)}
+          <Menu label="Workspace" active={inMore}>{NAV2.slice(0, 3).map(navLink)}<button className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm hover:bg-muted" onClick={() => setHelp(true)}><Icon name="search" />Keyboard shortcuts</button></Menu>
+        </nav>
+        <span className="num ml-auto hidden truncate text-xs text-muted-foreground 2xl:block">{s.settings.workspace} · sample data</span>
+        <div className="ml-auto flex items-center gap-1.5 2xl:ml-3">
+          <button onClick={() => setPalette(true)} className={cn(iconBtn, "gap-2 px-3 text-sm text-muted-foreground")} aria-label="Open command palette">
+            <Icon name="search" size={16} /><kbd className="num hidden text-xs xl:inline">⌘K</kbd>
+          </button>
+          <div className="relative">
+            <button onClick={() => setBellAt(bell ? null : path)} className={cn(iconBtn, "relative")} aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`} aria-expanded={bell}>
+              <Icon name="bell" />{unread > 0 && <span className="num absolute -right-1 -top-1 min-w-5 rounded-sm bg-primary px-1 text-center text-[11px] text-primary-foreground">{unread}</span>}
             </button>
-            <div className="relative">
-              <button onClick={() => setBellAt(bell ? null : path)} className="relative flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border bg-card hover:bg-muted" aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`} aria-expanded={bell}>
-                <Icon name="bell" />{unread > 0 && <span className="num absolute -right-1 -top-1 min-w-5 rounded-sm bg-primary px-1 text-center text-[11px] text-primary-foreground">{unread}</span>}
-              </button>
-              {bell && <NoticePanel s={s} update={update} now={now} close={() => setBellAt(null)} />}
-            </div>
-            <ThemeToggle />
-            <UserMenu user={user} update={update} />
-          </header>
-          <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-3 py-6 sm:px-6" tabIndex={-1}>{children}</main>
+            {bell && <NoticePanel s={s} update={update} now={now} close={() => setBellAt(null)} />}
+          </div>
+          <Link href="/app/settings/" aria-label="Settings" title="Settings" aria-current={active("/app/settings/") ? "page" : undefined} className={cn(iconBtn, "max-lg:hidden", active("/app/settings/") && "!border-primary")}><Icon name="gear" /></Link>
+          <ThemeToggle />
+          <UserMenu user={user} update={update} />
         </div>
-      </div>
+      </header>
+      <NavDrawer open={navOpen} onClose={() => setNavAt(null)}>
+        <nav aria-label="All pages" className="flex h-full flex-col gap-0.5 overflow-y-auto p-3">
+          {NAV.map(navLink)}<hr className="my-2 border-border" />{NAV2.map(navLink)}
+          <p className="mt-auto break-words p-3 text-xs text-muted-foreground">{s.settings.workspace} · sample data, fictional agency</p>
+        </nav>
+      </NavDrawer>
+      <main id="main" tabIndex={-1} className={cn("w-full flex-1 pb-20 lg:pb-0", !isQueue && "mx-auto max-w-6xl px-3 py-6 sm:px-6 lg:pb-8")}>{children}</main>
+      <nav aria-label="Quick" className="tabbar rail fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-border bg-sidebar lg:hidden">
+        {NAV.slice(0, 3).map((n) => (
+          <Link key={n.href} href={n.href} aria-current={active(n.href) ? "page" : undefined} className={cn("flex min-h-14 flex-col items-center justify-center gap-0.5 border-t-[3px] text-[11px]", active(n.href) ? "border-primary font-semibold" : "border-transparent text-muted-foreground")}>
+            <Icon name={n.icon} />{n.href === "/app/" ? `Queue ${openCount}` : n.label}
+          </Link>
+        ))}
+        <button className="flex min-h-14 flex-col items-center justify-center gap-0.5 border-t-[3px] border-transparent text-[11px] text-muted-foreground" aria-label="Open navigation" onClick={() => setNavAt(path)}><Icon name="menu" />More</button>
+      </nav>
       <Palette open={palette} onClose={() => setPalette(false)} s={s} onReset={() => setResetting(true)} />
       <ResetDialog open={resetting} onClose={() => setResetting(false)} />
       <Dialog open={help} onClose={() => setHelp(false)} title="Keyboard shortcuts">
@@ -144,6 +138,26 @@ function Inner({ children }: { children: ReactNode }) {
         </dl>
       </Dialog>
     </WorkspaceCtx.Provider>
+  );
+}
+
+function Menu({ label, active, children }: { label: string; active: boolean; children: ReactNode }) {
+  const path = usePathname();
+  const [at, setAt] = useState<string | null>(null);
+  const open = at === path;
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setAt(null); };
+    const k = (e: KeyboardEvent) => e.key === "Escape" && setAt(null);
+    document.addEventListener("mousedown", h); document.addEventListener("keydown", k);
+    return () => { document.removeEventListener("mousedown", h); document.removeEventListener("keydown", k); };
+  }, [open]);
+  return (
+    <div className="relative" ref={ref}>
+      <button aria-expanded={open} onClick={() => setAt(open ? null : path)} className={cn("flex h-16 items-center gap-1 border-b-[3px] px-3 text-sm", active ? "border-primary font-semibold" : "border-transparent text-muted-foreground hover:text-foreground")}>{label}<Icon name="chevron" size={12} className="rotate-90" /></button>
+      {open && <div className="rise absolute left-0 top-[3.75rem] z-40 w-60 rounded-xl border border-border bg-card p-1.5 shadow-xl">{children}</div>}
+    </div>
   );
 }
 

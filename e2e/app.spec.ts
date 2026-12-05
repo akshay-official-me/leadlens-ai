@@ -389,7 +389,7 @@ for (const how of ["sign out", "reset"] as const) test(`own API key is forgotten
   await expect(page.getByLabel("API key")).toHaveValue("");
 });
 
-test("360px: filters collapse, the drawer takes focus, the chart stays readable", async ({ page }) => {
+test("360px: filters collapse, the drawer takes focus, the reply-time chart fits", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await signIn(page);
   await page.getByRole("button", { name: "Open navigation" }).click();
@@ -405,9 +405,10 @@ test("360px: filters collapse, the drawer takes focus, the chart stays readable"
   await page.getByRole("button", { name: /Filters and sort/ }).click();
   await expect(page.getByLabel("Tier")).toBeVisible();
   await page.goto("/app/analytics/");
-  expect((await page.locator("svg[role=img].w-full").first().boundingBox())!.width).toBeGreaterThanOrEqual(520);
-  // opens at the newest days
-  await expect.poll(() => page.getByRole("region", { name: /scrolls sideways/ }).first().evaluate((el) => el.scrollWidth - el.clientWidth - el.scrollLeft)).toBeLessThanOrEqual(1);
+  const strip = page.getByRole("region", { name: "Hot replies" }).getByRole("img");
+  await expect(strip).toBeVisible();
+  expect((await strip.boundingBox())!.width).toBeGreaterThanOrEqual(260);
+  await expect(page.getByRole("list", { name: "Tier funnel" }).getByRole("listitem")).toHaveCount(5);
 });
 
 test("viewer is not offered adding a lead; old saved data is removed", async ({ page }) => {
@@ -452,4 +453,27 @@ test("a damaged evidence quote does not show the error screen or lose edits", as
   await expect(page.getByRole("list", { name: "Agent steps" })).toBeVisible();
   await expect(box).toHaveValue("My edited reply");
   expect(errors).toEqual([]);
+});
+
+test("desktop split view: clicking a lead shows its verdict beside the list, and the reply opens in a drawer", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page);
+  await page.getByRole("list", { name: "Leads", exact: true }).getByRole("link", { name: /Priya Anand/ }).click();
+  await expect(page).toHaveURL(/\/app\/$/);
+  const verdict = page.getByRole("region", { name: "Score verdict" });
+  await expect(verdict.getByRole("heading", { name: "Priya Anand" })).toBeVisible();
+  await verdict.getByRole("button", { name: "Review reply" }).click();
+  await expect(page.getByRole("dialog", { name: "Reply to Priya Anand" }).getByLabel("Draft reply (editable)")).toBeVisible();
+  await page.getByRole("button", { name: "Close reply" }).click();
+  await verdict.getByRole("link", { name: "Open full lead" }).click();
+  await expect(page).toHaveURL(/id=L-01/);
+});
+
+test("the guide is a pill that can be put away", async ({ page }) => {
+  await signIn(page);
+  await page.getByRole("button", { name: /^Guide \d\/4/ }).click();
+  await page.getByRole("button", { name: "Hide guide" }).click();
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Guide / })).toHaveCount(0);
 });

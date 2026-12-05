@@ -1,5 +1,6 @@
-import { Overview } from "@/components/app/pages/overview";
-export const metadata = { title: "Overview · LeadLens AI demo" };
+import { Suspense } from "react";
+import { QueuePage } from "@/components/app/pages/queue";
+export const metadata = { title: "Lead queue · LeadLens AI demo" };
 export default function Page() {
-  return <Overview />;
+  return <Suspense><QueuePage /></Suspense>;
 }

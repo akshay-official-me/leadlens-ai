@@ -17,15 +17,20 @@ export function SlaBadge({ l }: { l: LeadRec }) {
   const x = slaOf(l, now);
   return <Badge tone={x.tone}>{x.label}</Badge>;
 }
+export const PARTS = [["fit", "var(--s-fit)"], ["intent", "var(--s-int)"], ["urgency", "var(--s-urg)"]] as const;
 /** Fit, intent and urgency as one stacked bar out of 100. */
 export function ScoreBar({ s, className = "" }: { s: Score; className?: string }) {
   return (
-    <div className={`flex h-1.5 overflow-hidden rounded-sm bg-muted ${className}`} role="img" aria-label={`fit ${s.fit.points}, intent ${s.intent.points}, urgency ${s.urgency.points}`}>
-      <i style={{ width: `${s.fit.points}%`, background: "var(--primary)" }} /><i style={{ width: `${s.intent.points}%`, background: "var(--accent)" }} /><i style={{ width: `${s.urgency.points}%`, background: "var(--warm)" }} />
-    </div>
+    <span className={`score-track flex h-2 gap-px overflow-hidden rounded-sm ${className}`} role="img" aria-label={`fit ${s.fit.points}, intent ${s.intent.points}, urgency ${s.urgency.points}`}>
+      {PARTS.map(([k, c]) => <i key={k} style={{ width: `${s[k].points}%`, background: c }} />)}
+    </span>
   );
 }
-export const BarKey = () => <p className="num flex flex-wrap gap-x-4 text-[11px] text-muted-foreground"><span><b className="text-primary">■</b> fit</span><span><b className="text-accent">■</b> intent</span><span><b className="text-warm">■</b> urgency</span></p>;
+export const BarKey = () => <p className="num score-track inline-flex flex-wrap gap-x-3 rounded-sm px-2 py-1 text-[11px] text-[#e8eff2]">{PARTS.map(([k, c]) => <span key={k}><b aria-hidden style={{ color: c }}>■</b> {k}</span>)}</p>;
+/** One part of the score as ten instrument segments. */
+export function Segments({ name, points, max, color }: { name: string; points: number; max: number; color: string }) {
+  return <div role="img" aria-label={`${name} ${points} out of ${max}`} className="segments score-track mt-1.5 h-2.5 overflow-hidden"><div className="meter h-full" style={{ width: `${max ? (Math.max(0, points) / max) * 100 : 0}%`, background: color }} /></div>;
+}
 
 export function ResetDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();

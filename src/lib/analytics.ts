@@ -1,8 +1,15 @@
 import { SAMPLE_TODAY } from "./data";
 import type { State } from "./db";
-import { receivedMs, slaOf, statusOf } from "./queue";
+import { TARGET_H, receivedMs, slaOf, statusOf } from "./queue";
 
 export const TIERS = ["Hot", "Warm", "Cold", "Not a lead"] as const;
+function funnelOf(all: State["leads"][string][]) {
+  const real = all.filter((l) => l.run.score.tier !== "Not a lead");
+  const worth = real.filter((l) => l.run.score.tier === "Hot" || l.run.score.tier === "Warm");
+  const replied = worth.filter((l) => l.reply?.status === "approved");
+  const crm = replied.filter((l) => l.crm?.status === "approved");
+  return [["Inbound", all.length], ["Real leads", real.length], ["Hot or Warm", worth.length], ["Reply approved", replied.length], ["CRM record approved", crm.length]].map(([label, n]) => ({ label: label as string, n: n as number }));
+}
 export function analytics(s: State, now: number, days = 15) {
   const all = s.order.map((i) => s.leads[i]);
   const end = Date.parse(`${SAMPLE_TODAY}T00:00:00Z`);
@@ -27,6 +34,14 @@ export function analytics(s: State, now: number, days = 15) {
     medianReplyH: hours.length ? (hours.length % 2 ? hours[mid] : (hours[mid - 1] + hours[mid]) / 2) : null,
     inTarget: replied.length ? Math.round((replied.filter((l) => slaOf(l, now).label === "Replied in target").length / replied.length) * 100) : null,
     series,
+    // Each step is a subset of the one above it, so the funnel can only narrow.
+    funnel: funnelOf(all),
+    replyTimes: (["Hot", "Warm", "Cold"] as const).map((tier) => ({
+      tier, targetH: TARGET_H[tier],
+      replies: replied.filter((l) => l.run.score.tier === tier).map((l) => ({ id: l.id, name: l.name, hours: Math.max(0, (Date.parse(l.reply!.at) - receivedMs(l)) / 3_600_000) })),
+      waiting: count((l) => l.run.score.tier === tier && !l.reply && !l.archived && l.run.reply !== null),
+      overdue: count((l) => l.run.score.tier === tier && slaOf(l, now).label.startsWith("Overdue")),
+    })),
     tiers: TIERS.map((t) => ({ label: t, n: count((l) => l.run.score.tier === t) })),
     channels: [{ label: "Web form", n: count((l) => l.channel === "form") }, { label: "Email", n: count((l) => l.channel === "email") }],
     owners: ["Unassigned", ...s.members.filter((m) => m.role !== "viewer").map((m) => m.name)].map((o) => ({ label: o, n: count((l) => l.owner === o && (statusOf(l) === "New" || statusOf(l) === "In review")) })),

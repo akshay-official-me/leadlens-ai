@@ -7,6 +7,7 @@
   --card: #fbfcfd; --border: #c5ced5; --primary: #0b5a60; --primary-foreground: #ffffff;
   --accent: #2f45b5; --ring: #0b5a60; --ok: #17673f; --bad: #a3153a; --warm: #85500a;
   --hero: #0e1a1f; --hero-fg: #e8eff2; --hero-muted: #a2b3bc; --hero-line: #2a3b44; --signal: #c8f55a;
+  --s-fit: #c8f55a; --s-int: #45b4c6; --s-urg: #f2f6f8; --s-track: #14242b;
   --sidebar: #e3e8eb; --ok-bg: #d6ebdf; --warn: #744906; --warn-bg: #f3e5c6; --bad-bg: #f6dbe1; --info: #23378f; --info-bg: #dde2f6;
 }
 .dark {
@@ -55,10 +56,15 @@ mark.evidence { background: color-mix(in oklab, var(--signal) 55%, transparent);
 /* Meters read as instrument segments, one block per tenth. */
 .segments { -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 3px), transparent calc(10% - 3px) 10%); mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 3px), transparent calc(10% - 3px) 10%); }
 textarea.grow-field { field-sizing: content; }
+/* One score palette everywhere (fit, intent, urgency), always read against the graphite track, in both themes. */
+.score-track { background: var(--s-track); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+/* Queue-first split view: ranked list on the instrument surface, verdict on paper. */
+@media (min-width: 1024px) { .split { display: grid; grid-template-columns: minmax(25rem, 31rem) minmax(0, 1fr); height: calc(100dvh - 4rem); } .split > * { overflow-y: auto; min-height: 0; position: relative; } }
+@media (max-width: 1023px) { [data-toasts] { bottom: 4.75rem !important; } }
 .print-only { display: none; }
 @media print {
   :root, .dark, .rail, .dark .rail { --sidebar: #fff; --background: #fff; --foreground: #000; --card: #fff; --muted: #f1f1f1; --muted-foreground: #333; --border: #999; --primary: #0b5a60; --accent: #2f45b5; --ok: #17673f; --bad: #a3153a; --warn: #744906; --warm: #744906; --info: #23378f; --ok-bg: #fff; --warn-bg: #fff; --bad-bg: #fff; --info-bg: #fff; }
-  .no-print, aside, header, [data-toasts] { display: none !important; }
+  .no-print, header, [data-toasts], .tabbar { display: none !important; }
   .print-only { display: block; }
   main { max-width: none !important; padding: 0 !important; }
 }

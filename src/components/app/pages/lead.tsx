@@ -16,7 +16,7 @@ import { download } from "@/lib/exporter";
 import { liveDeps } from "@/lib/live";
 import { confidenceOf, evidenceSegments } from "@/lib/score";
 import { encodeShare, summaryOf } from "@/lib/share";
-import { RoleNote, SlaBadge, StatusBadge, TierBadge } from "../parts";
+import { PARTS, RoleNote, Segments, SlaBadge, StatusBadge, TierBadge } from "../parts";
 import { useAct, useWorkspace } from "../workspace";
 import { owners } from "./queue";
 
@@ -28,12 +28,12 @@ export function LeadPage() {
   return <Detail key={l.id} l={l} />;
 }
 
-function Marked({ text, quotes }: { text: string; quotes: string[] }) {
+export function Marked({ text, quotes }: { text: string; quotes: string[] }) {
   return <>{evidenceSegments(text, quotes).map((x, i) => (x.hit ? <mark key={i} className="evidence">{x.text}</mark> : <span key={i}>{x.text}</span>))}</>;
 }
 
 function Detail({ l }: { l: LeadRec }) {
-  const { s, update, setCrumb } = useWorkspace();
+  const { s, update } = useWorkspace();
   const act = useAct();
   const toast = useToast();
   const edit = allowed(s, "edit"), decide = allowed(s, "decide");
@@ -43,7 +43,6 @@ function Detail({ l }: { l: LeadRec }) {
   const [editing, setEditing] = useState(false);
   const [msg, setMsg] = useState({ subject: l.subject, body: l.body });
   const index = s.order.indexOf(l.id);
-  useEffect(() => { setCrumb(`${l.id} · ${l.name}`); return () => setCrumb(null); }, [l.id, l.name, setCrumb]);
   useEffect(() => { if (!s.onboarding.steps.open) update((x) => markStep(x, "open")); }, [s.onboarding.steps.open, update]);
 
   const share = async () => {
@@ -53,10 +52,10 @@ function Detail({ l }: { l: LeadRec }) {
   };
   const btnLink = "inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 px-3 text-sm hover:bg-muted";
   const tool = "!rounded-none !border-0 !min-w-11 !px-3";
-  const word = "sr-only xl:not-sr-only";
 
   return (
     <div className="space-y-4">
+      <p className="no-print"><Link href="/app/" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><Icon name="chevron" size={14} className="rotate-180" />Ranked queue<span className="num text-xs">/ {l.id}</span></Link></p>
       <p className="print-only num text-xs">LeadLens AI portfolio demo · SAMPLE data · reply status: {run.reply === null ? "not needed" : l.reply?.status ?? "NOT APPROVED"} · CRM record status: {l.crm?.status ?? "NOT APPROVED"} · replies are {run.replySource === "llm" ? "drafted by your own model" : "fixed templates, not an LLM"}</p>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
@@ -66,14 +65,14 @@ function Detail({ l }: { l: LeadRec }) {
         </div>
         <div className="no-print flex flex-wrap items-center gap-2">
           {s.order.length > 1 && <div className="flex divide-x divide-border overflow-hidden rounded-lg border border-border bg-card">
-            {index > 0 && <Link className={btnLink} href={`/app/lead/?id=${s.order[index - 1]}`}><Icon name="chevron" size={16} className="rotate-180" /><span className={word}>Previous</span></Link>}
-            {index < s.order.length - 1 && <Link className={btnLink} href={`/app/lead/?id=${s.order[index + 1]}`}><span className={word}>Next</span><Icon name="chevron" size={16} /></Link>}
+            {index > 0 && <Link className={btnLink} href={`/app/lead/?id=${s.order[index - 1]}`}><Icon name="chevron" size={16} className="rotate-180" /><span>Previous</span></Link>}
+            {index < s.order.length - 1 && <Link className={btnLink} href={`/app/lead/?id=${s.order[index + 1]}`}><span>Next</span><Icon name="chevron" size={16} /></Link>}
           </div>}
-          <div role="group" aria-label="Lead actions" className="flex divide-x divide-border overflow-hidden rounded-lg border border-border bg-card">
-            <Button variant="ghost" className={tool} title="Star" disabled={!edit} aria-pressed={l.starred} onClick={() => act((x) => toggleStar(x, l.id))}><Icon name="star" size={16} fill={l.starred ? "currentColor" : "none"} /><span className={word}>{l.starred ? "Starred" : "Star"}</span></Button>
-            <Button variant="ghost" className={tool} title="Share" onClick={() => void share()}><Icon name="link" size={16} /><span className={word}>Share</span></Button>
-            <Button variant="ghost" className={tool} title="Print / PDF" onClick={() => window.print()}><Icon name="download" size={16} /><span className={word}>Print / PDF</span></Button>
-            <Button variant="ghost" className={tool} title={l.archived ? "Restore" : "Archive"} disabled={!edit} onClick={() => act((x) => setArchived(x, [l.id], !l.archived), l.archived ? "Restored" : "Archived", true)}><Icon name={l.archived ? "refresh" : "inbox"} size={16} /><span className={word}>{l.archived ? "Restore" : "Archive"}</span></Button>
+          <div role="group" aria-label="Lead actions" className="grid w-full grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border sm:flex sm:w-auto [&>button]:!bg-card">
+            <Button variant="ghost" className={tool} title="Star" disabled={!edit} aria-pressed={l.starred} onClick={() => act((x) => toggleStar(x, l.id))}><Icon name="star" size={16} fill={l.starred ? "currentColor" : "none"} /><span>{l.starred ? "Starred" : "Star"}</span></Button>
+            <Button variant="ghost" className={tool} title="Share" onClick={() => void share()}><Icon name="link" size={16} /><span>Share</span></Button>
+            <Button variant="ghost" className={tool} title="Print / PDF" onClick={() => window.print()}><Icon name="download" size={16} /><span>Print / PDF</span></Button>
+            <Button variant="ghost" className={tool} title={l.archived ? "Restore" : "Archive"} disabled={!edit} onClick={() => act((x) => setArchived(x, [l.id], !l.archived), l.archived ? "Restored" : "Archived", true)}><Icon name={l.archived ? "refresh" : "inbox"} size={16} /><span>{l.archived ? "Restore" : "Archive"}</span></Button>
           </div>
         </div>
       </div>
@@ -91,10 +90,10 @@ function Detail({ l }: { l: LeadRec }) {
               </div>
             </div>
             <div className="mt-5 space-y-5 border-t border-border pt-5">
-              {([["Fit", sc.fit], ["Intent", sc.intent], ["Urgency", sc.urgency]] as const).map(([name, p]) => (
+              {([["Fit", sc.fit], ["Intent", sc.intent], ["Urgency", sc.urgency]] as const).map(([name, p], n) => (
                 <section key={name}>
-                  <div className="flex items-baseline justify-between text-sm"><h3 className="!font-sans font-semibold">{name}</h3><span className="num text-xs"><span className="text-base text-primary">{p.points}</span>/{p.max}</span></div>
-                  <div role="img" aria-label={`${name} ${p.points} out of ${p.max}`} className="segments mt-1.5 h-2.5 overflow-hidden bg-muted"><div className="meter h-full bg-primary" style={{ width: `${p.max ? (Math.max(0, p.points) / p.max) * 100 : 0}%` }} /></div>
+                  <div className="flex items-baseline justify-between text-sm"><h3 className="!font-sans font-semibold">{name}</h3><span className="num text-xs"><span className="text-base" style={{ color: PARTS[n][1] }}>{p.points}</span>/{p.max}</span></div>
+                  <Segments name={name} points={p.points} max={p.max} color={PARTS[n][1]} />
                   <ul className="mt-2.5 space-y-1.5 text-sm text-muted-foreground">{p.items.length ? p.items.map((i) => <li key={i.label} className="grid grid-cols-[2.5rem_1fr] items-baseline gap-2 break-words"><span className="num rounded-sm bg-muted px-1 text-center text-xs leading-5 text-foreground">{i.points >= 0 ? "+" : ""}{i.points}</span><span className="min-w-0">{i.reason}{i.quote && <> <span className="num text-xs">Source: &ldquo;{i.quote}&rdquo;</span></>}</span></li>) : <li>No points: nothing matched.</li>}</ul>
                 </section>
               ))}
@@ -154,7 +153,7 @@ function ReplaceDialog({ open, onKeep, onReplace }: { open: boolean; onKeep: () 
   );
 }
 
-function ReplyCard({ l, edit, decide }: { l: LeadRec; edit: boolean; decide: boolean }) {
+export function ReplyCard({ l, edit, decide }: { l: LeadRec; edit: boolean; decide: boolean }) {
   const { s } = useWorkspace();
   const act = useAct();
   const [err, setErr] = useState<string | null>(null);

@@ -17,7 +17,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={value}>
       {children}
-      <div className="pointer-events-none fixed inset-x-3 bottom-3 z-[60] flex flex-col items-end gap-2 sm:inset-x-auto sm:right-4" role="region" aria-label="Notifications" aria-live="polite">
+      <div className="pointer-events-none fixed inset-x-3 bottom-3 z-[60] flex flex-col items-end gap-2 sm:inset-x-auto sm:right-4" data-toasts role="region" aria-label="Notifications" aria-live="polite">
         {list.map((t) => (
           <div key={t.id} className={cn("slidein pointer-events-auto flex max-w-sm items-center gap-3 rounded-lg border px-4 py-3 text-sm shadow-lg",
             t.tone === "ok" ? "border-ok/40 bg-card" : t.tone === "bad" ? "border-bad/50 bg-bad-bg text-bad" : "border-border bg-card")}>
