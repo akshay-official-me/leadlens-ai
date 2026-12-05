@@ -1,3 +1,17 @@
+# QA — leadlens-ai auto-deploy (2026-12-05) — **PASS**
+Reviewer: QA & Security Engineer · commit `6877c43` · live https://leadlens-ai.pages.dev
+
+| Check | Result |
+|---|---|
+| Action run | [push to main](https://github.com/akshay-official-me/leadlens-ai/actions/runs/47541622951): build + deploy succeeded, first attempt; 51 unit, 34 e2e |
+| Live | 200; CSP (matches public/_headers), nosniff, X-Frame-Options, Referrer-Policy; home page identical to this run's deployment; all home-page scripts 200 |
+| Live smoke | demo sign-in → workspace |
+| Security | PR runs get no secrets (deploy gated to push on main); token permission read-only; no secret patterns or .env files in history; npm audit 0 |
+
+Shared workflow findings: /data/portfolio/_qa/autodeploy-QA-2026-12-05.md
+
+---
+
 # QA: leadlens-ai 526d8e8, re-check of 17 and 18 (2 Dec 2026, QA Engineer 2)
 
 **Verdict: PASS.** Items 17 and 18 are fixed on live. No new defects found. No app code changed.
