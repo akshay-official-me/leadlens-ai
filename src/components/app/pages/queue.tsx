@@ -125,7 +125,7 @@ export function QueuePage() {
                   className="grid min-w-0 flex-1 grid-cols-[1.5rem_minmax(0,1fr)_3rem] items-center gap-x-2 py-3 pl-1 pr-1 hover:bg-muted">
                   <span className="num text-xs text-muted-foreground">{i + 1}</span>
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium">{l.name} <span className="font-normal text-muted-foreground">· {l.company || "no company"}</span></span>
+                    <span className="block break-words text-sm font-medium sm:truncate">{l.name} <span className="font-normal text-muted-foreground">· {l.company || "no company"}</span></span>
                     <span className="flex items-center gap-1.5 text-xs text-muted-foreground">{l.channel === "email" ? <MailIcon width={12} height={12} /> : <FormIcon width={12} height={12} />}<span className="truncate">{l.subject}{l.owner === "Unassigned" ? "" : ` · ${l.owner}`}</span></span>
                     <ScoreBar s={l.run.score} className="mt-1.5" />
                     <span className="mt-1.5 flex flex-wrap gap-1.5"><SlaBadge l={l} />{statusOf(l) !== "New" && <StatusBadge l={l} />}</span>
