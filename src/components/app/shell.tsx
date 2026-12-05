@@ -102,7 +102,7 @@ function Inner({ children }: { children: ReactNode }) {
     <WorkspaceCtx.Provider value={{ s, update, now, setCrumb }}>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-md focus:bg-card focus:px-4 focus:py-2">Skip to content</a>
       <div className="flex min-h-screen">
-        <aside className="sticky top-0 hidden h-screen w-60 shrink-0 border-r border-border bg-sidebar lg:block">{sidebar}</aside>
+        <aside className="sticky top-0 hidden h-screen w-60 shrink-0 border-r border-border bg-sidebar rail lg:block">{sidebar}</aside>
         <NavDrawer open={navOpen} onClose={() => setNavAt(null)}>{sidebar}</NavDrawer>
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="sticky top-0 z-30 flex min-h-14 items-center gap-2 border-b border-border bg-background px-3 sm:px-5">
@@ -164,7 +164,7 @@ function NavDrawer({ open, onClose, children }: { open: boolean; onClose: () => 
   }, []);
   return (
     <dialog ref={ref} onClose={onClose} onClick={(e) => { if (e.target === ref.current) onClose(); }} aria-label="Navigation"
-      className="m-0 h-dvh max-h-none w-72 max-w-[85%] bg-sidebar p-0 text-foreground shadow-xl backdrop:bg-black/50 lg:hidden">
+      className="m-0 h-dvh max-h-none rail w-72 max-w-[85%] bg-sidebar p-0 text-foreground shadow-xl backdrop:bg-black/50 lg:hidden">
       {open && <div className="slidein flex h-full flex-col">
         <button className="min-h-11 min-w-11 self-end px-3 text-xl" aria-label="Close navigation" onClick={onClose}>×</button>
         <div className="min-h-0 flex-1">{children}</div>

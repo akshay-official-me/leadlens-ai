@@ -51,7 +51,9 @@ function Detail({ l }: { l: LeadRec }) {
     try { await navigator.clipboard.writeText(url); toast("Share link copied. It holds the score summary, not the message or email."); }
     catch { window.prompt("Copy this share link", url); }
   };
-  const btnLink = "inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-card px-3 text-sm hover:bg-muted";
+  const btnLink = "inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 px-3 text-sm hover:bg-muted";
+  const tool = "!rounded-none !border-0 !min-w-11 !px-3";
+  const word = "sr-only xl:not-sr-only";
 
   return (
     <div className="space-y-4">
@@ -59,22 +61,46 @@ function Detail({ l }: { l: LeadRec }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="break-words text-3xl sm:text-4xl">{l.name}</h1>
-          <p className="num mt-1 break-all text-xs text-muted-foreground">{[l.role, l.company, l.email].filter(Boolean).join(" · ")}</p>
+          <p className="num mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground [overflow-wrap:anywhere]">{[l.role, l.company, l.email].filter(Boolean).map((x) => <span key={x}>{x}</span>)}</p>
           <div className="mt-2 flex flex-wrap gap-1.5"><TierBadge tier={sc.tier} total={sc.total} /><StatusBadge l={l} /><SlaBadge l={l} />{l.custom && <Badge>added by you</Badge>}</div>
         </div>
-        <div className="no-print flex flex-wrap gap-2">
-          {index > 0 && <Link className={btnLink} href={`/app/lead/?id=${s.order[index - 1]}`}>Previous</Link>}
-          {index < s.order.length - 1 && <Link className={btnLink} href={`/app/lead/?id=${s.order[index + 1]}`}>Next</Link>}
-          <Button variant="outline" disabled={!edit} aria-pressed={l.starred} onClick={() => act((x) => toggleStar(x, l.id))}><Icon name="star" size={16} fill={l.starred ? "currentColor" : "none"} />{l.starred ? "Starred" : "Star"}</Button>
-          <Button variant="outline" onClick={() => void share()}><Icon name="link" size={16} />Share</Button>
-          <Button variant="outline" onClick={() => window.print()}>Print / PDF</Button>
-          <Button variant="outline" disabled={!edit} onClick={() => act((x) => setArchived(x, [l.id], !l.archived), l.archived ? "Restored" : "Archived", true)}>{l.archived ? "Restore" : "Archive"}</Button>
+        <div className="no-print flex flex-wrap items-center gap-2">
+          {s.order.length > 1 && <div className="flex divide-x divide-border overflow-hidden rounded-lg border border-border bg-card">
+            {index > 0 && <Link className={btnLink} href={`/app/lead/?id=${s.order[index - 1]}`}><Icon name="chevron" size={16} className="rotate-180" /><span className={word}>Previous</span></Link>}
+            {index < s.order.length - 1 && <Link className={btnLink} href={`/app/lead/?id=${s.order[index + 1]}`}><span className={word}>Next</span><Icon name="chevron" size={16} /></Link>}
+          </div>}
+          <div role="group" aria-label="Lead actions" className="flex divide-x divide-border overflow-hidden rounded-lg border border-border bg-card">
+            <Button variant="ghost" className={tool} title="Star" disabled={!edit} aria-pressed={l.starred} onClick={() => act((x) => toggleStar(x, l.id))}><Icon name="star" size={16} fill={l.starred ? "currentColor" : "none"} /><span className={word}>{l.starred ? "Starred" : "Star"}</span></Button>
+            <Button variant="ghost" className={tool} title="Share" onClick={() => void share()}><Icon name="link" size={16} /><span className={word}>Share</span></Button>
+            <Button variant="ghost" className={tool} title="Print / PDF" onClick={() => window.print()}><Icon name="download" size={16} /><span className={word}>Print / PDF</span></Button>
+            <Button variant="ghost" className={tool} title={l.archived ? "Restore" : "Archive"} disabled={!edit} onClick={() => act((x) => setArchived(x, [l.id], !l.archived), l.archived ? "Restored" : "Archived", true)}><Icon name={l.archived ? "refresh" : "inbox"} size={16} /><span className={word}>{l.archived ? "Restore" : "Archive"}</span></Button>
+          </div>
         </div>
       </div>
       <RoleNote need="edit" />
 
       <div className="grid gap-4 xl:grid-cols-2">
         <div className="min-w-0 space-y-4">
+          <Card className="rise rail !border-border !bg-sidebar shadow-lg sm:p-6">
+            <div className="grid gap-4 sm:grid-cols-[9.5rem_1fr] sm:items-center">
+              <ScoreDial total={sc.total} label={`Score ${sc.total} out of 100`} />
+              <div>
+                <h2 className="flex flex-wrap items-center gap-2">Why {sc.total} <TierBadge tier={sc.tier} /></h2>
+                <p className="mt-2 text-sm">Confidence: <strong>{conf.level}</strong>. <span className="text-muted-foreground">{conf.why}</span></p>
+                {sc.disqualified && <p className="mt-2 rounded-md bg-muted p-3 text-sm">{sc.disqualified}</p>}
+              </div>
+            </div>
+            <div className="mt-5 space-y-5 border-t border-border pt-5">
+              {([["Fit", sc.fit], ["Intent", sc.intent], ["Urgency", sc.urgency]] as const).map(([name, p]) => (
+                <section key={name}>
+                  <div className="flex items-baseline justify-between text-sm"><h3 className="!font-sans font-semibold">{name}</h3><span className="num text-xs"><span className="text-base text-primary">{p.points}</span>/{p.max}</span></div>
+                  <div role="img" aria-label={`${name} ${p.points} out of ${p.max}`} className="segments mt-1.5 h-2.5 overflow-hidden bg-muted"><div className="meter h-full bg-primary" style={{ width: `${p.max ? (Math.max(0, p.points) / p.max) * 100 : 0}%` }} /></div>
+                  <ul className="mt-2.5 space-y-1.5 text-sm text-muted-foreground">{p.items.length ? p.items.map((i) => <li key={i.label} className="grid grid-cols-[2.5rem_1fr] items-baseline gap-2 break-words"><span className="num rounded-sm bg-muted px-1 text-center text-xs leading-5 text-foreground">{i.points >= 0 ? "+" : ""}{i.points}</span><span className="min-w-0">{i.reason}{i.quote && <> <span className="num text-xs">Source: &ldquo;{i.quote}&rdquo;</span></>}</span></li>) : <li>No points: nothing matched.</li>}</ul>
+                </section>
+              ))}
+            </div>
+            <p className="mt-4 text-xs text-muted-foreground">Company facts come from a built-in sample table keyed on the email domain. Nothing is looked up on the web.</p>
+          </Card>
           <Card>
             <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-center gap-2">{l.channel === "email" ? <MailIcon /> : <FormIcon />}Message</h2><span className="num text-xs text-muted-foreground">{l.received} UTC</span></div>
             {editing ? (
@@ -93,26 +119,6 @@ function Detail({ l }: { l: LeadRec }) {
                 {isFrozen(l) && <p className="mt-1 text-xs text-muted-foreground">Reopen the decisions to edit or re-score.</p>}
               </>
             )}
-          </Card>
-          <Card className="rise">
-            <div className="grid gap-4 sm:grid-cols-[9.5rem_1fr] sm:items-center">
-              <ScoreDial total={sc.total} label={`Score ${sc.total} out of 100`} />
-              <div>
-                <h2 className="flex flex-wrap items-center gap-2">Why {sc.total} <TierBadge tier={sc.tier} /></h2>
-                <p className="mt-2 text-sm">Confidence: <strong>{conf.level}</strong>. <span className="text-muted-foreground">{conf.why}</span></p>
-                {sc.disqualified && <p className="mt-2 rounded-md bg-muted p-3 text-sm">{sc.disqualified}</p>}
-              </div>
-            </div>
-            <div className="mt-4 space-y-4">
-              {([["Fit", sc.fit], ["Intent", sc.intent], ["Urgency", sc.urgency]] as const).map(([name, p]) => (
-                <section key={name}>
-                  <div className="flex items-baseline justify-between text-sm"><h3 className="!font-sans font-semibold">{name}</h3><span className="num text-xs">{p.points}/{p.max}</span></div>
-                  <div role="img" aria-label={`${name} ${p.points} out of ${p.max}`} className="mt-1 h-2 overflow-hidden rounded-sm bg-muted"><div className="meter h-full rounded-sm bg-primary" style={{ width: `${p.max ? (Math.max(0, p.points) / p.max) * 100 : 0}%` }} /></div>
-                  <ul className="mt-2 space-y-1 text-sm text-muted-foreground">{p.items.length ? p.items.map((i) => <li key={i.label} className="break-words"><span className="num text-foreground">{i.points >= 0 ? "+" : ""}{i.points}</span> {i.reason}{i.quote && <> <span className="num text-xs">Source: &ldquo;{i.quote}&rdquo;</span></>}</li>) : <li>No points: nothing matched.</li>}</ul>
-                </section>
-              ))}
-            </div>
-            <p className="mt-4 text-xs text-muted-foreground">Company facts come from a built-in sample table keyed on the email domain. Nothing is looked up on the web.</p>
           </Card>
           <Card>
             <h2>Run trace</h2>
@@ -182,7 +188,7 @@ function ReplyCard({ l, edit, decide }: { l: LeadRec; edit: boolean; decide: boo
           {typed !== null ? (
             <><p className="caret min-h-44 whitespace-pre-wrap break-words rounded-lg border border-border bg-background p-3 text-sm">{l.draft.slice(0, typed)}</p><Button size="sm" variant="ghost" onClick={stop}>Show all</Button></>
           ) : (
-            <label className="no-print block text-sm">Draft reply (editable)<textarea className={`${inputCls} mt-1 min-h-52`} maxLength={2000} readOnly={!edit} value={l.draft} onChange={(e) => { setErr(null); act((x) => saveDraft(x, l.id, e.target.value)); }} /></label>
+            <label className="no-print block text-sm">Draft reply (editable)<textarea className={`${inputCls} grow-field mt-1 min-h-52 leading-relaxed`} maxLength={2000} readOnly={!edit} value={l.draft} onChange={(e) => { setErr(null); act((x) => saveDraft(x, l.id, e.target.value)); }} /></label>
           )}
           <p className="print-only whitespace-pre-wrap text-sm">DRAFT, NOT APPROVED:{"\n"}{l.draft}</p>
           {l.draft.includes(CAL) && <p className="text-xs text-muted-foreground">Replace {CAL} before approving, or <Link href="/app/settings/" className="underline">set a scheduling link in Settings</Link>.</p>}

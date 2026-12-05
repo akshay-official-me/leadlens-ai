@@ -49,9 +49,15 @@ button:not(:disabled):active { transform: translateY(1px); }
 .slidein { animation: slidein 200ms ease-out both; }
 mark.evidence { background: color-mix(in oklab, var(--signal) 55%, transparent); color: inherit; border-bottom: 2px solid var(--primary); border-radius: 2px; padding: 0 1px; }
 .dark mark.evidence { background: color-mix(in oklab, var(--signal) 22%, transparent); }
+/* Signal rail: the graphite-and-lime instrument surface, used for navigation and for the score verdict in both themes. */
+.rail { --background: #14242b; --foreground: #e8eff2; --card: #172a32; --muted: #263c45; --muted-foreground: #a9bac2; --border: #2c414b; --primary: #c8f55a; --primary-foreground: #0a1004; --ring: #c8f55a; --sidebar: #0e1a1f; --accent: #a9bcff; --warm: #f0bd5a; --ok: #8aeab3; --ok-bg: #153826; --warn: #f0bd5a; --warn-bg: #3a2d10; --bad: #ff9db0; --bad-bg: #421a25; --info: #bccaff; --info-bg: #1f2a55; color: var(--foreground); }
+.dark .rail { --sidebar: #0d171c; --card: #14232a; --border: #263842; }
+/* Meters read as instrument segments, one block per tenth. */
+.segments { -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 3px), transparent calc(10% - 3px) 10%); mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 3px), transparent calc(10% - 3px) 10%); }
+textarea.grow-field { field-sizing: content; }
 .print-only { display: none; }
 @media print {
-  :root, .dark { --background: #fff; --foreground: #000; --card: #fff; --muted: #f1f1f1; --muted-foreground: #333; --border: #999; --primary: #0b5a60; --accent: #2f45b5; --ok: #17673f; --bad: #a3153a; --warn: #744906; --warm: #744906; --info: #23378f; --ok-bg: #fff; --warn-bg: #fff; --bad-bg: #fff; --info-bg: #fff; }
+  :root, .dark, .rail, .dark .rail { --sidebar: #fff; --background: #fff; --foreground: #000; --card: #fff; --muted: #f1f1f1; --muted-foreground: #333; --border: #999; --primary: #0b5a60; --accent: #2f45b5; --ok: #17673f; --bad: #a3153a; --warn: #744906; --warm: #744906; --info: #23378f; --ok-bg: #fff; --warn-bg: #fff; --bad-bg: #fff; --info-bg: #fff; }
   .no-print, aside, header, [data-toasts] { display: none !important; }
   .print-only { display: block; }
   main { max-width: none !important; padding: 0 !important; }
