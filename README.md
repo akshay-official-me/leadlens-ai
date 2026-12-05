@@ -4,6 +4,8 @@
 
 Live: https://leadlens-ai.pages.dev (click "Open the live demo", pick a sample teammate).
 
+**Source:** https://github.com/akshay-official-me/leadlens-ai
+
 ## What it does
 - Multi-page workspace: landing, one-click demo sign-in (admin, sales rep, viewer), first-run guide, overview, lead queue, lead detail, history, analytics, scoring rules, activity.
 - Scores each lead 0-100 on **fit** (40), **intent** (40) and **urgency** (20), with a reason for every point, a confidence level, and the matched words highlighted in the message. Spam and job enquiries are disqualified.
@@ -66,3 +68,7 @@ Expect HTTP 200 and all three headers; retry once on a 5xx.
 
 ## License
 MIT. Built by Akshay Kumar, available for freelance AI and full-stack work.
+
+## Auto-deploy
+
+Every push to `main` runs lint, tests, build and browser tests in [GitHub Actions](https://github.com/akshay-official-me/leadlens-ai/actions). If all pass, the build is deployed to https://leadlens-ai.pages.dev (Cloudflare Pages).
