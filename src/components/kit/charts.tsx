@@ -61,7 +61,7 @@ export function HBars({ rows, label, emphasise = 0, unit = "", color }: { rows: 
     <ul aria-label={label} className="space-y-2.5">
       {rows.map((r, i) => (
         <li key={r.label + id} className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-sm sm:grid-cols-[11rem_1fr_auto]">
-          <span className="truncate" title={r.label}>{r.label}</span>
+          <span className="break-words leading-tight" title={r.label}>{r.label}</span>
           <span className="h-3 rounded-full bg-muted" aria-hidden><span className="block h-3 rounded-full" style={{ width: `${(r.n / max) * 100}%`, background: color ?? (i === emphasise ? "var(--accent)" : "var(--primary)"), opacity: i === emphasise ? 1 : 0.75, transition: "width 220ms ease" }} /></span>
           <span className="tnum w-12 text-right font-medium">{r.n}{unit}</span>
         </li>

@@ -48,7 +48,7 @@ export function AnalyticsPage() {
         </Fig>
         <Fig title="Open leads by owner"><HBars label="Open leads by owner" rows={owners} color="var(--bar)" /></Fig>
         <Fig title="Where leads come from"><HBars label="Where leads come from" rows={a.channels} color="var(--bar)" /></Fig>
-        <Fig title="Review outcomes" note="Counted across all leads. The funnel counts a CRM record only after that lead's reply was approved."><HBars label="Review outcomes" color="var(--bar)" rows={[{ label: "Replies approved", n: a.approvedReplies }, { label: "Replies rejected", n: a.rejectedReplies }, { label: "CRM records approved", n: a.crm }]} /></Fig>
+        <div className="col-span-full grid min-w-0"><Fig title="Review outcomes" note="Counted across all leads. The funnel counts a CRM record only after that lead's reply was approved."><HBars label="Review outcomes" color="var(--bar)" rows={[{ label: "Replies approved", n: a.approvedReplies }, { label: "Replies rejected", n: a.rejectedReplies }, { label: "CRM records approved", n: a.crm }]} /></Fig></div>
       </div>
       <ImpactExample />
     </>
