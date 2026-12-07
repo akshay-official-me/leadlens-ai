@@ -306,3 +306,21 @@ describe("data saved before the sample booking link", () => {
     expect(parseState(JSON.stringify({ ...up, settings: { ...up.settings, link: "" } })).settings.link).toBe("");
   });
 });
+
+describe("sample inbox owners", () => {
+  const unassigned = () => {
+    const s = seedState();
+    for (const l of Object.values(s.leads)) if (l.id.startsWith("L-")) { l.owner = "Unassigned"; l.record.owner = "Unassigned"; }
+    return { ...s, seed: 2 };
+  };
+  it("spreads open leads across owners", () => {
+    const owners = analytics(seedState(), Date.parse("2026-12-01T13:00:00Z")).owners;
+    expect(owners.map((o) => o.n)).toEqual([3, 3, 2]);
+  });
+  it("upgrades saved data that nobody has assigned, and leaves assigned data alone", () => {
+    expect(parseState(JSON.stringify(unassigned())).leads["L-04"].owner).toBe("Dan Whitaker");
+    const mine = unassigned();
+    mine.leads["L-02"].owner = "Rhea Kapoor";
+    expect(parseState(JSON.stringify(mine)).leads["L-04"].owner).toBe("Unassigned");
+  });
+});

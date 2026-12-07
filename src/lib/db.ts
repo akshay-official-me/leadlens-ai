@@ -2,7 +2,7 @@
 // Sample data only: Calloway Growth Studio and every person and company in it are fictional.
 import type { Run } from "./agent";
 import type { CrmRecord } from "./crm";
-import { DEFAULT_RULES, SAMPLE_LINK, type Lead, type Rules } from "./data";
+import { DEFAULT_RULES, SAMPLE_LINK, SAMPLE_OWNERS, type Lead, type Rules } from "./data";
 
 export type Role = "admin" | "rep" | "viewer";
 export const ROLE_LABEL: Record<Role, string> = { admin: "Admin", rep: "Sales rep", viewer: "Viewer" };
@@ -32,7 +32,7 @@ export type State = {
 export const KEY = "leadlens:v3";
 export const MAX_AUDIT = 600;
 /** 2: the sample workspace starts with a sample booking link, so drafts carry no unfilled placeholder. */
-export const SEED = 2;
+export const SEED = 3;
 export const MAX_CUSTOM = 50;
 /** The sample workspace clock starts here and then runs in real time, so reply targets and "x ago" make sense. */
 export const SAMPLE_START = Date.parse("2026-12-01T13:30:00Z");
@@ -70,6 +70,15 @@ function upgradeLink(leads: Record<string, LeadRec>, st: Settings): Settings {
   for (const l of Object.values(leads)) if (!l.reply) l.draft = l.draft.split("[calendar link]").join(SAMPLE_LINK);
   return { ...st, link: SAMPLE_LINK };
 }
+/** Data saved before SEED 3 had the whole sample inbox unassigned. Applied only if nobody has assigned any of it. */
+function upgradeOwners(leads: Record<string, LeadRec>, members: Member[]) {
+  const inbox = Object.values(leads).filter((l) => l.id.startsWith("L-") && !l.custom);
+  if (inbox.some((l) => l.owner !== "Unassigned")) return;
+  for (const l of inbox) {
+    const owner = SAMPLE_OWNERS[l.id];
+    if (owner && !l.reply && !l.crm && members.some((m) => m.name === owner)) { l.owner = owner; l.record.owner = owner; }
+  }
+}
 const list = <T,>(v: unknown, ok: (x: Obj) => boolean): T[] => (Array.isArray(v) ? (v.filter((x) => obj(x) && ok(x)) as T[]) : []);
 
 /** Reads saved state defensively: damaged storage falls back to an empty workspace and bad rows are dropped. */
@@ -84,6 +93,8 @@ export function parseState(raw: string | null): State {
     const members = list<Member>(j.members, (m) => strs(m, ["id", "name", "email", "role", "status"]));
     if (!members.length || !Object.keys(leads).length) return base;
     const st = obj(j.settings) && strs(j.settings, ["workspace", "link", "sender"]) ? (j.settings as Settings) : base.settings;
+    const saved = typeof j.seed === "number" ? j.seed : 1;
+    if (saved < 3) upgradeOwners(leads, members);
     const ob = obj(j.onboarding) && obj(j.onboarding.steps) ? (j.onboarding as Onboarding) : base.onboarding;
     return {
       v: 3, seed: SEED, seeded: true, clockOrigin: Number.isFinite(j.clockOrigin) ? (j.clockOrigin as number) : 0,
@@ -93,7 +104,7 @@ export function parseState(raw: string | null): State {
       notices: list<Notice>(j.notices, (n) => typeof n.id === "number" && strs(n, ["at", "title", "body"])),
       apiKeys: list<ApiKey>(j.apiKeys, (k) => strs(k, ["id", "name", "prefix", "createdAt"])),
       integrations: obj(j.integrations) ? (j.integrations as Record<string, boolean>) : {},
-      rules: validRules(j.rules) ? j.rules : base.rules, settings: typeof j.seed === "number" && j.seed >= SEED ? st : upgradeLink(leads, st), onboarding: ob,
+      rules: validRules(j.rules) ? j.rules : base.rules, settings: saved >= 2 ? st : upgradeLink(leads, st), onboarding: ob,
       nextId: Number.isFinite(j.nextId) ? (j.nextId as number) : 1,
     };
   } catch { return base; }

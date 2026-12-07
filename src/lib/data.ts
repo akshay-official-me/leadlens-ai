@@ -36,6 +36,9 @@ export const ENRICH: Record<string, Company> = {
 };
 export const FREE_MAIL = ["gmail.com", "outlook.com", "yahoo.com", "proton.me", "hotmail.com"];
 
+/** Who holds each lead in today's sample inbox. The rest are unassigned. */
+export const SAMPLE_OWNERS: Record<string, string> = { "L-01": "Rhea Kapoor", "L-06": "Rhea Kapoor", "L-07": "Rhea Kapoor", "L-02": "Dan Whitaker", "L-04": "Dan Whitaker" };
+
 export type Lead = { id: string; channel: "form" | "email"; received: string; name: string; email: string; company: string; role: string; subject: string; body: string; budget?: string };
 export const LEADS: Lead[] = [
   { id: "L-01", channel: "form", received: "2026-12-01 08:12", name: "Priya Anand", email: "priya.anand@tidewaterpay.example", company: "Tidewater Pay", role: "VP Growth", subject: "Paid acquisition rebuild", budget: "$12,000 per month",

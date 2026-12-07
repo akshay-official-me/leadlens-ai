@@ -1,6 +1,6 @@
 // Deterministic sample workspace: today's inbox plus two weeks of already-reviewed leads. All of it is fictional.
 import { decideCrm, decideReply, makeRec } from "./actions";
-import { DEFAULT_RULES, LEADS, type Lead } from "./data";
+import { DEFAULT_RULES, LEADS, SAMPLE_OWNERS, type Lead } from "./data";
 import { emptyState, type Member, type State } from "./db";
 
 export const MEMBERS: Member[] = [
@@ -38,7 +38,8 @@ export function seedState(): State {
   const past = pastLeads();
   for (const l of [...LEADS, ...past]) {
     const rec = makeRec(l, s.rules, `${l.received.replace(" ", "T")}:00.000Z`, s.settings.sender, s.settings.link);
-    s = { ...s, leads: { ...s.leads, [l.id]: { ...rec, company: rec.company || rec.run.enrichment.company?.name || "" } }, order: [...s.order, l.id] };
+    const owner = SAMPLE_OWNERS[l.id] ?? rec.owner;
+    s = { ...s, leads: { ...s.leads, [l.id]: { ...rec, owner, record: { ...rec.record, owner }, company: rec.company || rec.run.enrichment.company?.name || "" } }, order: [...s.order, l.id] };
   }
   // Replay review decisions for the past leads, with sample timestamps after each arrived.
   past.forEach((l, i) => {
