@@ -30,6 +30,9 @@ export function LeadPage() {
   return <Detail key={l.id} l={l} />;
 }
 
+/** Wide screens: a card's approve buttons stay on screen while any of the card is visible. */
+const STUCK = "xl:sticky xl:bottom-0 xl:z-10 xl:-mx-5 xl:border-t xl:border-border xl:bg-card xl:px-5 xl:py-3";
+
 export function Marked({ text, quotes }: { text: string; quotes: string[] }) {
   return <>{evidenceSegments(text, quotes).map((x, i) => (x.hit ? <mark key={i} className="evidence">{x.text}</mark> : <span key={i}>{x.text}</span>))}</>;
 }
@@ -149,14 +152,14 @@ function Detail({ l }: { l: LeadRec }) {
         </div>
       </div>
       {pinned && decide && (
-        <div data-pinned role="group" aria-label="Pinned approval" className="no-print fixed inset-x-0 bottom-[57px] z-30 flex gap-2 border-t border-border bg-card p-2 !mt-0 lg:hidden">
+        <div data-pinned role="group" aria-label="Pinned approval" className="no-print fixed inset-x-0 bottom-[57px] z-30 !m-0 flex justify-end gap-2 border-t border-border bg-card p-2 lg:bottom-0 lg:px-6 xl:hidden">
           <a href={`#${pinned}`} className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border px-4 text-sm font-medium hover:bg-muted">{pinned === "reply" ? "Read draft" : "Check record"}</a>
           {pinned === "reply"
-            ? <Button className="flex-1" onClick={() => act((x) => decideReply(x, l.id, "approved"), "Reply approved. Demo: nothing is emailed.")}><CheckIcon />Approve reply</Button>
-            : <Button className="flex-1" onClick={() => act((x) => decideCrm(x, l.id, "approved"), "CRM record approved. Find it in History.")}><CheckIcon />Approve CRM record</Button>}
+            ? <Button className="flex-1 lg:max-w-xs" onClick={() => act((x) => decideReply(x, l.id, "approved"), "Reply approved. Demo: nothing is emailed.")}><CheckIcon />Approve reply</Button>
+            : <Button className="flex-1 lg:max-w-xs" onClick={() => act((x) => decideCrm(x, l.id, "approved"), "CRM record approved. Find it in History.")}><CheckIcon />Approve CRM record</Button>}
         </div>
       )}
-      {pinned && decide && <div aria-hidden className="h-14 lg:hidden" />}
+      {pinned && decide && <div aria-hidden className="h-14 xl:hidden" />}
     </div>
   );
 }
@@ -192,11 +195,12 @@ export function ReplyCard({ l, edit, decide }: { l: LeadRec; edit: boolean; deci
   const approve = () => { const e = validateReply(l.draft); setErr(e); if (!e) act((x) => decideReply(x, l.id, "approved"), "Reply approved. Demo: nothing is emailed."); };
   return (
     <Card className="space-y-3 border-primary/40">
-      <div className="flex flex-wrap items-center justify-between gap-2"><h2>Reply: needs your approval</h2>{l.run.reply !== null && <Badge>{l.run.replySource === "llm" ? "your model" : "template, not an LLM"}</Badge>}</div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2>{status ? `Reply ${status}` : "Reply: needs your approval"}</h2>{l.run.reply !== null && <Badge>{l.run.replySource === "llm" ? "your model" : "template, not an LLM"}</Badge>}</div>
       {l.run.reply === null ? <p className="text-sm text-muted-foreground">No reply drafted: the rules read this as not a sales lead.</p> : status ? (
         <>
           <p className="flex flex-wrap items-center gap-2 text-sm"><Badge tone={status === "approved" ? "ok" : "bad"}>{status}</Badge>by {l.reply!.by}, {fmtWhen(l.reply!.at)} UTC. {status === "approved" ? "This demo has no email sending." : "Nothing sent."}</p>
-          <p className="whitespace-pre-wrap break-words rounded-md bg-muted p-3 text-sm">{l.reply!.text}</p>
+          {/* Short on wide screens, so the CRM record and its approve button come into view. */}
+          <p tabIndex={0} role="group" aria-label="Reply text" className="whitespace-pre-wrap break-words rounded-md bg-muted p-3 text-sm xl:max-h-32 xl:overflow-y-auto print:!max-h-none">{l.reply!.text}</p>
           <Button variant="outline" className="no-print" disabled={!decide} onClick={() => act((x) => reopen(x, l.id, "reply"), "Reply reopened")}>Reopen reply</Button>
         </>
       ) : (
@@ -210,7 +214,7 @@ export function ReplyCard({ l, edit, decide }: { l: LeadRec; edit: boolean; deci
           {l.draft.includes(CAL) && <p className="text-xs text-muted-foreground">Replace {CAL} before approving, or <Link href="/app/settings/" className="underline">set a scheduling link in Settings</Link>.</p>}
           {l.draft.includes(SAMPLE_LINK) && <p className="text-xs text-muted-foreground">The booking link is a sample on the reserved .example domain: it opens no real calendar. <Link href="/app/settings/" className="underline">Change it in Settings</Link>.</p>}
           {err && <p role="alert" className="text-sm text-bad">{err}</p>}
-          <div className="no-print flex flex-wrap gap-2">
+          <div data-actions className={`no-print flex flex-wrap gap-2 ${STUCK}`}>
             <Button disabled={!decide} onClick={approve}><CheckIcon />Approve reply</Button>
             <Button variant="outline" disabled={!decide} onClick={() => { setErr(null); act((x) => decideReply(x, l.id, "rejected"), "Reply rejected", true); }}>Reject reply</Button>
             <Button variant="ghost" disabled={!edit || !!l.crm} onClick={regen}><Icon name="refresh" size={16} />Regenerate</Button>
@@ -247,7 +251,7 @@ function CrmCard({ l, edit, decide }: { l: LeadRec; edit: boolean; decide: boole
           </div>
           <Field label="Next step"><textarea className={`${inputCls} grow-field resize-none`} rows={2} readOnly={!edit} maxLength={200} value={r.nextStep} onChange={(e) => set({ nextStep: e.target.value.replace(/\n/g, " ") })} /></Field>
           <Field label="Notes"><textarea className={`${inputCls} min-h-20`} readOnly={!edit} maxLength={300} value={r.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
-          <div className="no-print flex flex-wrap gap-2">
+          <div data-actions className={`no-print flex flex-wrap gap-2 ${STUCK}`}>
             <Button disabled={!decide} onClick={() => act((x) => decideCrm(x, l.id, "approved"), "CRM record approved. Find it in History.")}><CheckIcon />Approve CRM record</Button>
             <Button variant="outline" disabled={!decide} onClick={() => act((x) => decideCrm(x, l.id, "rejected"), "CRM record rejected", true)}>Reject record</Button>
           </div>

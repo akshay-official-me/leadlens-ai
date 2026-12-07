@@ -65,6 +65,7 @@ textarea.grow-field { field-sizing: content; }
 /* Queue-first split view: ranked list on the instrument surface, verdict on paper. */
 @media (min-width: 1024px) { .split { display: grid; grid-template-columns: minmax(25rem, 31rem) minmax(0, 1fr); height: calc(100dvh - 4rem); } .split > * { overflow-y: auto; min-height: 0; position: relative; } }
 @media (max-width: 1023px) { [data-toasts] { bottom: 4.75rem !important; } body:has([data-pinned]) [data-toasts] { bottom: 8.75rem !important; } }
+@media (min-width: 1024px) { body:has([data-pinned], [data-actions]) [data-toasts] { bottom: 5rem !important; } }
 .print-only { display: none; }
 @media print {
   :root, .dark, .rail, .dark .rail { --sidebar: #fff; --background: #fff; --foreground: #000; --card: #fff; --muted: #f1f1f1; --muted-foreground: #333; --border: #999; --primary: #0b5a60; --accent: #2f45b5; --ok: #17673f; --bad: #a3153a; --warn: #744906; --warm: #744906; --info: #23378f; --ok-bg: #fff; --warn-bg: #fff; --bad-bg: #fff; --info-bg: #fff; }

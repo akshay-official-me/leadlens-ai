@@ -491,3 +491,27 @@ test("phone: top sample draft approves unedited from the pinned bar, actions sit
   await expect(page.getByRole("button", { name: "Reopen reply" })).toBeVisible();
   await expect(bar.getByRole("button", { name: "Approve CRM record" })).toBeInViewport();
 });
+
+test("1280x720: reply approval is on screen without scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await signIn(page);
+  await lead(page, "L-01");
+  await expect(page.getByRole("button", { name: "Approve reply" })).toBeInViewport({ ratio: 1 });
+  await page.getByRole("button", { name: "Approve reply" }).click();
+  await expect(page.getByRole("button", { name: "Approve CRM record" })).toBeInViewport({ ratio: 1 });
+});
+
+test("phone: the pinned approval bar sits flush on the tab bar", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await signIn(page);
+  await lead(page, "L-01");
+  const bar = await page.getByRole("group", { name: "Pinned approval" }).boundingBox();
+  const tabs = await page.getByRole("navigation", { name: "Quick" }).boundingBox();
+  expect(Math.abs(bar!.y + bar!.height - tabs!.y)).toBeLessThan(1);
+});
+
+test("landing: picking a lead shows its own score sheet", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("list", { name: "Ranked sample leads" }).getByRole("button", { name: /Elena Novak/ }).click();
+  await expect(page.getByRole("article", { name: "Score sheet for Elena Novak" })).toBeVisible();
+});
