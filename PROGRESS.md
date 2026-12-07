@@ -9,3 +9,5 @@ Decisions: scoring stays rules; state v3 in localStorage "leadlens:v3" ("leadlen
 Unverified: BYOK against a real provider (mock only); Firefox/WebKit/Lighthouse; screen reader; competitor facts marked unverified in research/COMPETITORS.md.
 Deploy: wrangler pages deploy out --project-name leadlens-ai --branch main, then README header check.
 Next: QA written PASS on the 5 Dec redesign.
+
+Theme guard (7 Dec): theme script moved from a hand-written <head> to the top of <body>; ThemeKeeper re-applies it without eval; browser tests serve out/ with public/_headers.
