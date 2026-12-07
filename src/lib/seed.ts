@@ -1,6 +1,6 @@
 // Deterministic sample workspace: today's inbox plus two weeks of already-reviewed leads. All of it is fictional.
 import { decideCrm, decideReply, makeRec } from "./actions";
-import { DEFAULT_RULES, LEADS, SAMPLE_LINK, type Lead } from "./data";
+import { DEFAULT_RULES, LEADS, type Lead } from "./data";
 import { emptyState, type Member, type State } from "./db";
 
 export const MEMBERS: Member[] = [
@@ -37,7 +37,7 @@ export function seedState(): State {
   let s: State = { ...emptyState(), seeded: true, clockOrigin: Date.now(), members: MEMBERS, rules: DEFAULT_RULES, integrations: {}, me: MEMBERS[0].id };
   const past = pastLeads();
   for (const l of [...LEADS, ...past]) {
-    const rec = makeRec(l, s.rules, `${l.received.replace(" ", "T")}:00.000Z`, s.settings.sender, "");
+    const rec = makeRec(l, s.rules, `${l.received.replace(" ", "T")}:00.000Z`, s.settings.sender, s.settings.link);
     s = { ...s, leads: { ...s.leads, [l.id]: { ...rec, company: rec.company || rec.run.enrichment.company?.name || "" } }, order: [...s.order, l.id] };
   }
   // Replay review decisions for the past leads, with sample timestamps after each arrived.
@@ -47,7 +47,7 @@ export function seedState(): State {
     const at = new Date(Date.parse(`${l.received.replace(" ", "T")}:00Z`) + delayH * 3_600_000).toISOString();
     s = { ...s, me: who.id, clockOrigin: Date.now() };
     const cur = s.leads[l.id];
-    s = { ...s, leads: { ...s.leads, [l.id]: { ...cur, owner: who.name, draft: cur.draft.replace("[calendar link]", SAMPLE_LINK), record: { ...cur.record, owner: who.name } } } };
+    s = { ...s, leads: { ...s.leads, [l.id]: { ...cur, owner: who.name, record: { ...cur.record, owner: who.name } } } };
     if (cur.run.reply !== null) s = decideReply(s, l.id, i % 7 === 3 ? "rejected" : "approved").s;
     s = decideCrm(s, l.id, "approved").s;
     const done = s.leads[l.id];

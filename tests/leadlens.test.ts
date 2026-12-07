@@ -119,6 +119,9 @@ describe("actions", () => {
   it("only an admin changes rules", () => { expect(applyRules(as("m-dan"), DEFAULT_RULES).error).toMatch(/admin/); expect(applyRules(admin(), DEFAULT_RULES).error).toBeUndefined(); });
   it("keeps the two gates separate and freezes a decided lead", () => {
     let s = admin();
+    expect(s.leads["L-01"].draft).toContain(SAMPLE_LINK);
+    s = saveSettings(s, { ...s.settings, link: "" }).s;
+    expect(s.leads["L-01"].draft).toContain(CAL);
     expect(decideReply(s, "L-01", "approved").error).toMatch(/calendar/);
     s = saveSettings(s, { ...s.settings, link: SAMPLE_LINK }).s;
     expect(s.leads["L-01"].draft).toContain(SAMPLE_LINK);
@@ -286,5 +289,20 @@ describe("QA regressions: user edits survive new runs, undo is surgical", () => 
     const a = previewRules(before, strict).map((c) => c.id).find((i) => after.leads[i].run.reply)!;
     expect(undoChange(decideReply(after, a, "rejected").s, before, after).skipped).toBe(1);
     expect(undoChange(after, before, after).skipped).toBe(0);
+  });
+});
+
+describe("data saved before the sample booking link", () => {
+  it("gets the link in open drafts only, once, keeping edits", async () => {
+    const { seedState } = await import("@/lib/seed");
+    const old = seedState();
+    const raw = JSON.parse(JSON.stringify(old));
+    delete raw.seed;
+    raw.settings.link = "";
+    raw.leads["L-01"].draft = "My own words. [calendar link]";
+    const up = parseState(JSON.stringify(raw));
+    expect(up.settings.link).toBe(SAMPLE_LINK);
+    expect(up.leads["L-01"].draft).toBe(`My own words. ${SAMPLE_LINK}`);
+    expect(parseState(JSON.stringify({ ...up, settings: { ...up.settings, link: "" } })).settings.link).toBe("");
   });
 });

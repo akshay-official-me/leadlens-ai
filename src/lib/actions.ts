@@ -156,7 +156,9 @@ export function saveSettings(s: State, p: { workspace: string; link: string; sen
   const err = validateLink(link);
   if (err) return fail(s, err);
   let n: State = { ...s, settings: { workspace, sender, link } };
-  if (link) for (const id of n.order) { const l = n.leads[id]; if (!l.reply && l.draft.includes(CAL)) n = put(n, { ...l, draft: withLink(l.draft, link) }); }
+  // Open drafts follow the setting: the old link (or the placeholder) becomes the new link, or the placeholder again.
+  const from = s.settings.link || CAL, to = link || CAL;
+  if (from !== to) for (const id of n.order) { const l = n.leads[id]; if (!l.reply && l.draft.includes(from)) n = put(n, { ...l, draft: l.draft.split(from).join(to) }); }
   return { s: addAudit(n, "settings", "settings saved", link ? "Scheduling link set" : "No scheduling link") };
 }
 export function removeMember(s: State, id: string): Result {

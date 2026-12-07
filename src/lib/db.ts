@@ -2,7 +2,7 @@
 // Sample data only: Calloway Growth Studio and every person and company in it are fictional.
 import type { Run } from "./agent";
 import type { CrmRecord } from "./crm";
-import { DEFAULT_RULES, type Lead, type Rules } from "./data";
+import { DEFAULT_RULES, SAMPLE_LINK, type Lead, type Rules } from "./data";
 
 export type Role = "admin" | "rep" | "viewer";
 export const ROLE_LABEL: Record<Role, string> = { admin: "Admin", rep: "Sales rep", viewer: "Viewer" };
@@ -23,7 +23,7 @@ export type ApiKey = { id: string; name: string; prefix: string; createdAt: stri
 export type Settings = { workspace: string; link: string; sender: string };
 export type Onboarding = { dismissed: boolean; steps: Record<string, boolean> };
 export type State = {
-  v: 3; seeded: boolean; clockOrigin: number; me: string | null;
+  v: 3; /** Version of the sample defaults this data has been brought up to. */ seed: number; seeded: boolean; clockOrigin: number; me: string | null;
   leads: Record<string, LeadRec>; order: string[]; audit: AuditEntry[]; notices: Notice[];
   members: Member[]; apiKeys: ApiKey[]; integrations: Record<string, boolean>; rules: Rules;
   settings: Settings; onboarding: Onboarding; nextId: number;
@@ -31,13 +31,15 @@ export type State = {
 
 export const KEY = "leadlens:v3";
 export const MAX_AUDIT = 600;
+/** 2: the sample workspace starts with a sample booking link, so drafts carry no unfilled placeholder. */
+export const SEED = 2;
 export const MAX_CUSTOM = 50;
 /** The sample workspace clock starts here and then runs in real time, so reply targets and "x ago" make sense. */
 export const SAMPLE_START = Date.parse("2026-12-01T13:30:00Z");
 
 export const emptyState = (): State => ({
-  v: 3, seeded: false, clockOrigin: 0, me: null, leads: {}, order: [], audit: [], notices: [], members: [], apiKeys: [], integrations: {},
-  rules: DEFAULT_RULES, settings: { workspace: "Calloway Growth Studio", link: "", sender: "Rhea Kapoor" }, onboarding: { dismissed: false, steps: {} }, nextId: 1,
+  v: 3, seed: SEED, seeded: false, clockOrigin: 0, me: null, leads: {}, order: [], audit: [], notices: [], members: [], apiKeys: [], integrations: {},
+  rules: DEFAULT_RULES, settings: { workspace: "Calloway Growth Studio", link: SAMPLE_LINK, sender: "Rhea Kapoor" }, onboarding: { dismissed: false, steps: {} }, nextId: 1,
 });
 
 type Obj = Record<string, unknown>;
@@ -62,6 +64,12 @@ function repairQuotes(l: unknown) {
   const score = obj(l) && obj(l.run) && obj(l.run.score) ? l.run.score : {};
   for (const p of [score.fit, score.intent, score.urgency]) if (obj(p) && Array.isArray(p.items)) for (const i of p.items) if (obj(i) && typeof i.quote !== "string") delete i.quote;
 }
+/** Data saved before SEED 2 with no link of its own gets the sample link. Edits and decided replies are untouched. */
+function upgradeLink(leads: Record<string, LeadRec>, st: Settings): Settings {
+  if (st.link) return st;
+  for (const l of Object.values(leads)) if (!l.reply) l.draft = l.draft.split("[calendar link]").join(SAMPLE_LINK);
+  return { ...st, link: SAMPLE_LINK };
+}
 const list = <T,>(v: unknown, ok: (x: Obj) => boolean): T[] => (Array.isArray(v) ? (v.filter((x) => obj(x) && ok(x)) as T[]) : []);
 
 /** Reads saved state defensively: damaged storage falls back to an empty workspace and bad rows are dropped. */
@@ -78,14 +86,14 @@ export function parseState(raw: string | null): State {
     const st = obj(j.settings) && strs(j.settings, ["workspace", "link", "sender"]) ? (j.settings as Settings) : base.settings;
     const ob = obj(j.onboarding) && obj(j.onboarding.steps) ? (j.onboarding as Onboarding) : base.onboarding;
     return {
-      v: 3, seeded: true, clockOrigin: Number.isFinite(j.clockOrigin) ? (j.clockOrigin as number) : 0,
+      v: 3, seed: SEED, seeded: true, clockOrigin: Number.isFinite(j.clockOrigin) ? (j.clockOrigin as number) : 0,
       me: typeof j.me === "string" && members.some((m) => m.id === j.me) ? j.me : null,
       leads, order: j.order.filter((i): i is string => typeof i === "string" && i in leads), members,
       audit: list<AuditEntry>(j.audit, (a) => typeof a.id === "number" && strs(a, ["at", "ref", "event", "detail", "actor"])).slice(-MAX_AUDIT),
       notices: list<Notice>(j.notices, (n) => typeof n.id === "number" && strs(n, ["at", "title", "body"])),
       apiKeys: list<ApiKey>(j.apiKeys, (k) => strs(k, ["id", "name", "prefix", "createdAt"])),
       integrations: obj(j.integrations) ? (j.integrations as Record<string, boolean>) : {},
-      rules: validRules(j.rules) ? j.rules : base.rules, settings: st, onboarding: ob,
+      rules: validRules(j.rules) ? j.rules : base.rules, settings: typeof j.seed === "number" && j.seed >= SEED ? st : upgradeLink(leads, st), onboarding: ob,
       nextId: Number.isFinite(j.nextId) ? (j.nextId as number) : 1,
     };
   } catch { return base; }

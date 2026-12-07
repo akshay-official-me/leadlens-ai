@@ -24,7 +24,7 @@ export function SettingsPage() {
           <form className="mt-3 space-y-3" noValidate onSubmit={(e) => { e.preventDefault(); act((x) => saveSettings(x, f), "Settings saved"); }}>
             <Field label="Workspace name"><input className={inputCls} maxLength={60} readOnly={!edit} value={f.workspace} onChange={(e) => setF({ ...f, workspace: e.target.value })} /></Field>
             <Field label="Reply signature name" hint="Used when a reply is next drafted or regenerated."><input className={inputCls} maxLength={60} readOnly={!edit} value={f.sender} onChange={(e) => setF({ ...f, sender: e.target.value })} /></Field>
-            <Field label="Scheduling link" hint="Fills the [calendar link] placeholder in open drafts. Must start with https://."><input className={inputCls} type="url" maxLength={190} readOnly={!edit} value={f.link} onChange={(e) => setF({ ...f, link: e.target.value })} placeholder={SAMPLE_LINK} /></Field>
+            <Field label="Scheduling link" hint="Used in open drafts. The sample link is on the reserved .example domain and opens nothing. Must start with https://."><input className={inputCls} type="url" maxLength={190} readOnly={!edit} value={f.link} onChange={(e) => setF({ ...f, link: e.target.value })} placeholder={SAMPLE_LINK} /></Field>
             <div className="flex flex-wrap gap-2"><Button type="submit" disabled={!edit}>Save settings</Button><Button type="button" variant="outline" disabled={!edit} onClick={() => setF({ ...f, link: SAMPLE_LINK })}>Use sample link</Button></div>
           </form>
         </Card>

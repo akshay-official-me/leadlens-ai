@@ -10,7 +10,7 @@ Live: https://leadlens-ai.pages.dev (click "Open the live demo", pick a sample t
 - Multi-page workspace: landing, one-click demo sign-in (admin, sales rep, viewer), a queue-first home (ranked list beside the score verdict, reply in a drawer, a dismissible guide pill), lead detail, history, analytics, scoring rules, activity.
 - Scores each lead 0-100 on **fit** (40), **intent** (40) and **urgency** (20), with a reason for every point, a confidence level, and the matched words highlighted in the message. Spam and job enquiries are disqualified.
 - A visible run trace: `enrich` → `score` → `draft_reply` → `crm_record`, each step labelled with its source. Edit a message and re-score, or regenerate a template reply.
-- **Two separate human approvals**: the reply and the CRM record. A reply with the `[calendar link]` placeholder cannot be approved.
+- **Two separate human approvals**: the reply and the CRM record. The sample workspace uses a booking link on the reserved `.example` domain (it opens nothing); clear it in Settings and replies with the `[calendar link]` placeholder cannot be approved.
 - Queue search, filters, sort, stars, bulk assign and archive (only on rows you can see), reply targets by tier on a sample clock, command palette (⌘K) and keyboard shortcuts.
 - Scoring rules an admin can edit, with a preview of which open leads would move before applying.
 - Exports (queue, CRM, activity and daily CSV; CRM JSON), print/PDF, read-only share links that carry no email address or message.
