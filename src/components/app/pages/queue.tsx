@@ -1,4 +1,5 @@
 "use client";
+import { fmtWhen } from "@/lib/when";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -125,7 +126,7 @@ export function QueuePage() {
                   className="grid min-w-0 flex-1 grid-cols-[1.5rem_minmax(0,1fr)_3rem] items-center gap-x-2 py-3 pl-1 pr-1 hover:bg-muted">
                   <span className="num text-xs text-muted-foreground">{i + 1}</span>
                   <span className="min-w-0">
-                    <span className="block break-words text-sm font-medium sm:truncate">{l.name} <span className="font-normal text-muted-foreground">· {l.company || "no company"}</span></span>
+                    <span className="block break-words text-sm font-medium">{l.name} <span className="font-normal text-muted-foreground">· {l.company || "no company"}</span></span>
                     <span className="flex items-center gap-1.5 text-xs text-muted-foreground">{l.channel === "email" ? <MailIcon width={12} height={12} /> : <FormIcon width={12} height={12} />}<span className="truncate">{l.subject}{l.owner === "Unassigned" ? "" : ` · ${l.owner}`}</span></span>
                     <ScoreBar s={l.run.score} className="mt-1.5" />
                     <span className="mt-1.5 flex flex-wrap gap-1.5"><SlaBadge l={l} />{statusOf(l) !== "New" && <StatusBadge l={l} />}</span>
@@ -148,7 +149,7 @@ export function QueuePage() {
 
 const STEPS = [
   { id: "open", label: "Open a lead and read why it scored that way", href: "/app/lead/?id=L-01" },
-  { id: "reply", label: "Approve a reply (add a scheduling link first)", href: "/app/lead/?id=L-01" },
+  { id: "reply", label: "Read and approve a reply", href: "/app/lead/?id=L-01" },
   { id: "crm", label: "Approve a CRM record", href: "/app/lead/?id=L-04" },
   { id: "rules", label: "Preview a change to the scoring rules", href: "/app/scoring/" },
 ];
@@ -186,7 +187,7 @@ function Verdict({ l }: { l: LeadRec }) {
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="break-words !text-4xl">{l.name}</h2>
-          <p className="num mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">{[l.role, l.company || "no company", `${l.id}, received ${l.received.slice(5)} UTC`].filter(Boolean).join(" · ")}</p>
+          <p className="num mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">{[l.role, l.company || "no company", `${l.id}, received ${fmtWhen(l.received)} UTC`].filter(Boolean).join(" · ")}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => setDrawer(true)} disabled={l.run.reply === null}><Icon name="edit" size={16} />{l.run.reply === null ? "No reply needed" : l.reply ? "See reply" : "Review reply"}</Button>

@@ -1,4 +1,5 @@
 "use client";
+import { fmtWhen } from "@/lib/when";
 import Link from "next/link";
 import { useState } from "react";
 import { Badge, Button, Card, Empty, PageHeader, inputCls } from "@/components/kit/ui";
@@ -48,7 +49,7 @@ export function HistoryPage() {
                 <td>{l.run.reply === null ? <Badge>not needed</Badge> : gate(l.reply)}</td>
                 <td>{gate(l.crm)}</td>
                 <td>{statusOf(l)}</td>
-                <td className="num pr-4 text-xs">{decidedAt(l.id).slice(0, 16).replace("T", " ") || "none"}</td>
+                <td className="num pr-4 text-xs">{decidedAt(l.id) ? fmtWhen(decidedAt(l.id)) : "none"}</td>
               </tr>
             ))}</tbody>
           </table>

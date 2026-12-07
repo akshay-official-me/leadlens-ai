@@ -33,8 +33,7 @@ test("value flow: reasons, both approval gates, history export, persistence", as
   await expect(trace).toContainText("sample data");
   await expect(page.getByText("template, not an LLM").first()).toBeVisible();
   await expect(page.locator("main mark.evidence").first()).toBeVisible();
-  await page.getByRole("button", { name: "Approve reply" }).click();
-  await expect(alert(page)).toContainText("calendar link");
+  await expect(page.getByLabel("Draft reply (editable)")).not.toHaveValue(/\[calendar link\]/);
   await page.getByLabel("Draft reply (editable)").fill("Hi, book here: [ Calendar   Link ]");
   await page.getByRole("button", { name: "Approve reply" }).click();
   await expect(alert(page)).toContainText("calendar link");
@@ -476,4 +475,19 @@ test("the guide is a pill that can be put away", async ({ page }) => {
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Guide / })).toHaveCount(0);
+});
+
+test("phone: top sample draft approves unedited from the pinned bar, actions sit in one menu", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await signIn(page);
+  await lead(page, "L-01");
+  await expect(page.getByRole("heading", { name: /Why 100/ })).toBeInViewport();
+  await expect(page.getByRole("button", { name: "Share" })).toBeHidden();
+  await page.getByRole("button", { name: "Actions" }).click();
+  await expect(page.getByRole("button", { name: "Share" })).toBeVisible();
+  await page.getByRole("button", { name: "Actions" }).click();
+  const bar = page.getByRole("group", { name: "Pinned approval" });
+  await bar.getByRole("button", { name: "Approve reply" }).click();
+  await expect(page.getByRole("button", { name: "Reopen reply" })).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Approve CRM record" })).toBeInViewport();
 });

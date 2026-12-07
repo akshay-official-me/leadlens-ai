@@ -10,6 +10,8 @@ import { useToast } from "@/components/kit/toast";
 import { applyRun, decideCrm, decideReply, editMessage, handWritten, isFrozen, liveRun, regenerate, reopen, saveDraft, saveRecord, setArchived, toggleStar } from "@/lib/actions";
 import { useAISettings } from "@/lib/ai-settings";
 import { CAL, type Run } from "@/lib/agent";
+import { SAMPLE_LINK } from "@/lib/data";
+import { fmtWhen } from "@/lib/when";
 import { STAGES, toJson } from "@/lib/crm";
 import { allowed, markStep, validateReply, type LeadRec } from "@/lib/db";
 import { download } from "@/lib/exporter";
@@ -43,6 +45,9 @@ function Detail({ l }: { l: LeadRec }) {
   const [editing, setEditing] = useState(false);
   const [msg, setMsg] = useState({ subject: l.subject, body: l.body });
   const index = s.order.indexOf(l.id);
+  const [menu, setMenu] = useState(false);
+  const replyOpen = run.reply !== null && !l.reply;
+  const pinned = replyOpen ? "reply" : !l.crm ? "crm" : null;
   useEffect(() => { if (!s.onboarding.steps.open) update((x) => markStep(x, "open")); }, [s.onboarding.steps.open, update]);
 
   const share = async () => {
@@ -55,33 +60,36 @@ function Detail({ l }: { l: LeadRec }) {
 
   return (
     <div className="space-y-4">
-      <p className="no-print"><Link href="/app/" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><Icon name="chevron" size={14} className="rotate-180" />Ranked queue<span className="num text-xs">/ {l.id}</span></Link></p>
-      <p className="print-only num text-xs">LeadLens AI portfolio demo · SAMPLE data · reply status: {run.reply === null ? "not needed" : l.reply?.status ?? "NOT APPROVED"} · CRM record status: {l.crm?.status ?? "NOT APPROVED"} · replies are {run.replySource === "llm" ? "drafted by your own model" : "fixed templates, not an LLM"}</p>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="break-words text-3xl sm:text-4xl">{l.name}</h1>
-          <p className="num mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground [overflow-wrap:anywhere]">{[l.role, l.company, l.email].filter(Boolean).map((x) => <span key={x}>{x}</span>)}</p>
-          <div className="mt-2 flex flex-wrap gap-1.5"><TierBadge tier={sc.tier} total={sc.total} /><StatusBadge l={l} /><SlaBadge l={l} />{l.custom && <Badge>added by you</Badge>}</div>
-        </div>
-        <div className="no-print flex flex-wrap items-center gap-2">
+      <div className="no-print flex flex-wrap items-center justify-between gap-2">
+        <Link href="/app/" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><Icon name="chevron" size={14} className="rotate-180" /><span className="max-sm:sr-only">Ranked queue</span><span className="num text-xs"><span className="max-sm:hidden">/ </span>{l.id}</span></Link>
+        <div className="flex items-center gap-2">
           {s.order.length > 1 && <div className="flex divide-x divide-border overflow-hidden rounded-lg border border-border bg-card">
-            {index > 0 && <Link className={btnLink} href={`/app/lead/?id=${s.order[index - 1]}`}><Icon name="chevron" size={16} className="rotate-180" /><span>Previous</span></Link>}
-            {index < s.order.length - 1 && <Link className={btnLink} href={`/app/lead/?id=${s.order[index + 1]}`}><span>Next</span><Icon name="chevron" size={16} /></Link>}
+            {index > 0 && <Link className={btnLink} href={`/app/lead/?id=${s.order[index - 1]}`}><Icon name="chevron" size={16} className="rotate-180" /><span className="max-sm:sr-only">Previous</span></Link>}
+            {index < s.order.length - 1 && <Link className={btnLink} href={`/app/lead/?id=${s.order[index + 1]}`}><span className="max-sm:sr-only">Next</span><Icon name="chevron" size={16} /></Link>}
           </div>}
-          <div role="group" aria-label="Lead actions" className="grid w-full grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border sm:flex sm:w-auto [&>button]:!bg-card">
-            <Button variant="ghost" className={tool} title="Star" disabled={!edit} aria-pressed={l.starred} onClick={() => act((x) => toggleStar(x, l.id))}><Icon name="star" size={16} fill={l.starred ? "currentColor" : "none"} /><span>{l.starred ? "Starred" : "Star"}</span></Button>
-            <Button variant="ghost" className={tool} title="Share" onClick={() => void share()}><Icon name="link" size={16} /><span>Share</span></Button>
-            <Button variant="ghost" className={tool} title="Print / PDF" onClick={() => window.print()}><Icon name="download" size={16} /><span>Print / PDF</span></Button>
-            <Button variant="ghost" className={tool} title={l.archived ? "Restore" : "Archive"} disabled={!edit} onClick={() => act((x) => setArchived(x, [l.id], !l.archived), l.archived ? "Restored" : "Archived", true)}><Icon name={l.archived ? "refresh" : "inbox"} size={16} /><span>{l.archived ? "Restore" : "Archive"}</span></Button>
+          <div className="relative" onKeyDown={(e) => e.key === "Escape" && setMenu(false)}>
+            <Button variant="outline" className="sm:!hidden" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name="menu" size={16} />Actions</Button>
+            <div role="group" aria-label="Lead actions" onClick={() => setMenu(false)} className={`${menu ? "grid" : "hidden"} absolute right-0 top-full z-40 mt-1 w-48 gap-px overflow-hidden rounded-lg border border-border bg-border shadow-xl sm:static sm:mt-0 sm:flex sm:w-auto sm:shadow-none [&>button]:!justify-start [&>button]:!bg-card sm:[&>button]:!justify-center`}>
+              <Button variant="ghost" className={tool} title="Star" disabled={!edit} aria-pressed={l.starred} onClick={() => act((x) => toggleStar(x, l.id))}><Icon name="star" size={16} fill={l.starred ? "currentColor" : "none"} /><span>{l.starred ? "Starred" : "Star"}</span></Button>
+              <Button variant="ghost" className={tool} title="Share" onClick={() => void share()}><Icon name="link" size={16} /><span>Share</span></Button>
+              <Button variant="ghost" className={tool} title="Print / PDF" onClick={() => window.print()}><Icon name="download" size={16} /><span>Print / PDF</span></Button>
+              <Button variant="ghost" className={tool} title={l.archived ? "Restore" : "Archive"} disabled={!edit} onClick={() => act((x) => setArchived(x, [l.id], !l.archived), l.archived ? "Restored" : "Archived", true)}><Icon name={l.archived ? "refresh" : "inbox"} size={16} /><span>{l.archived ? "Restore" : "Archive"}</span></Button>
+            </div>
           </div>
         </div>
+      </div>
+      <p className="print-only num text-xs">LeadLens AI portfolio demo · SAMPLE data · reply status: {run.reply === null ? "not needed" : l.reply?.status ?? "NOT APPROVED"} · CRM record status: {l.crm?.status ?? "NOT APPROVED"} · replies are {run.replySource === "llm" ? "drafted by your own model" : "fixed templates, not an LLM"}</p>
+      <div className="min-w-0">
+        <h1 className="break-words text-3xl sm:text-4xl">{l.name}</h1>
+        <p className="num mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground [overflow-wrap:anywhere]">{[l.role, l.company, l.email].filter(Boolean).map((x) => <span key={x}>{x}</span>)}</p>
+        <div className="mt-2 flex flex-wrap gap-1.5"><TierBadge tier={sc.tier} total={sc.total} /><StatusBadge l={l} /><SlaBadge l={l} />{l.custom && <Badge>added by you</Badge>}</div>
       </div>
       <RoleNote need="edit" />
 
       <div className="grid gap-4 xl:grid-cols-2">
         <div className="min-w-0 space-y-4">
           <Card className="rise rail !border-border !bg-sidebar shadow-lg sm:p-6">
-            <div className="grid gap-4 sm:grid-cols-[9.5rem_1fr] sm:items-center">
+            <div className="grid grid-cols-[6rem_1fr] items-center gap-4 sm:grid-cols-[9.5rem_1fr]">
               <ScoreDial total={sc.total} label={`Score ${sc.total} out of 100`} />
               <div>
                 <h2 className="flex flex-wrap items-center gap-2">Why {sc.total} <TierBadge tier={sc.tier} /></h2>
@@ -89,7 +97,7 @@ function Detail({ l }: { l: LeadRec }) {
                 {sc.disqualified && <p className="mt-2 rounded-md bg-muted p-3 text-sm">{sc.disqualified}</p>}
               </div>
             </div>
-            <div className="mt-5 space-y-5 border-t border-border pt-5">
+            <div className="mt-4 space-y-5 border-t border-border pt-4 sm:mt-5 sm:pt-5">
               {([["Fit", sc.fit], ["Intent", sc.intent], ["Urgency", sc.urgency]] as const).map(([name, p], n) => (
                 <section key={name}>
                   <div className="flex items-baseline justify-between text-sm"><h3 className="!font-sans font-semibold">{name}</h3><span className="num text-xs"><span className="text-base" style={{ color: PARTS[n][1] }}>{p.points}</span>/{p.max}</span></div>
@@ -101,7 +109,7 @@ function Detail({ l }: { l: LeadRec }) {
             <p className="mt-4 text-xs text-muted-foreground">Company facts come from a built-in sample table keyed on the email domain. Nothing is looked up on the web.</p>
           </Card>
           <Card>
-            <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-center gap-2">{l.channel === "email" ? <MailIcon /> : <FormIcon />}Message</h2><span className="num text-xs text-muted-foreground">{l.received} UTC</span></div>
+            <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-center gap-2">{l.channel === "email" ? <MailIcon /> : <FormIcon />}Message</h2><span className="num text-xs text-muted-foreground">{fmtWhen(l.received)} UTC</span></div>
             {editing ? (
               <form className="mt-3 space-y-3" onSubmit={(e) => { e.preventDefault(); if (act((x) => editMessage(x, l.id, msg.subject, msg.body), "Re-scored")) setEditing(false); }}>
                 <Field label="Subject"><input className={inputCls} maxLength={100} value={msg.subject} onChange={(e) => setMsg({ ...msg, subject: e.target.value })} /></Field>
@@ -132,14 +140,23 @@ function Detail({ l }: { l: LeadRec }) {
           </Card>
         </div>
         <div className="min-w-0 space-y-4">
-          <ReplyCard l={l} edit={edit} decide={decide} />
-          <CrmCard l={l} edit={edit} decide={decide} />
+          <div id="reply" className="scroll-mt-20"><ReplyCard l={l} edit={edit} decide={decide} /></div>
+          <div id="crm" className="scroll-mt-20"><CrmCard l={l} edit={edit} decide={decide} /></div>
           <details className="no-print rounded-xl border border-border bg-card px-5">
             <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">Draft with your own model (optional)</summary>
             <div className="space-y-3 pb-5"><AIModePanel /><LiveRun l={l} edit={edit} /></div>
           </details>
         </div>
       </div>
+      {pinned && decide && (
+        <div data-pinned role="group" aria-label="Pinned approval" className="no-print fixed inset-x-0 bottom-[57px] z-30 flex gap-2 border-t border-border bg-card p-2 !mt-0 lg:hidden">
+          <a href={`#${pinned}`} className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border px-4 text-sm font-medium hover:bg-muted">{pinned === "reply" ? "Read draft" : "Check record"}</a>
+          {pinned === "reply"
+            ? <Button className="flex-1" onClick={() => act((x) => decideReply(x, l.id, "approved"), "Reply approved. Demo: nothing is emailed.")}><CheckIcon />Approve reply</Button>
+            : <Button className="flex-1" onClick={() => act((x) => decideCrm(x, l.id, "approved"), "CRM record approved. Find it in History.")}><CheckIcon />Approve CRM record</Button>}
+        </div>
+      )}
+      {pinned && decide && <div aria-hidden className="h-14 lg:hidden" />}
     </div>
   );
 }
@@ -178,7 +195,7 @@ export function ReplyCard({ l, edit, decide }: { l: LeadRec; edit: boolean; deci
       <div className="flex flex-wrap items-center justify-between gap-2"><h2>Reply: needs your approval</h2>{l.run.reply !== null && <Badge>{l.run.replySource === "llm" ? "your model" : "template, not an LLM"}</Badge>}</div>
       {l.run.reply === null ? <p className="text-sm text-muted-foreground">No reply drafted: the rules read this as not a sales lead.</p> : status ? (
         <>
-          <p className="flex flex-wrap items-center gap-2 text-sm"><Badge tone={status === "approved" ? "ok" : "bad"}>{status}</Badge>by {l.reply!.by}, {l.reply!.at.slice(0, 16).replace("T", " ")} UTC. {status === "approved" ? "This demo has no email sending." : "Nothing sent."}</p>
+          <p className="flex flex-wrap items-center gap-2 text-sm"><Badge tone={status === "approved" ? "ok" : "bad"}>{status}</Badge>by {l.reply!.by}, {fmtWhen(l.reply!.at)} UTC. {status === "approved" ? "This demo has no email sending." : "Nothing sent."}</p>
           <p className="whitespace-pre-wrap break-words rounded-md bg-muted p-3 text-sm">{l.reply!.text}</p>
           <Button variant="outline" className="no-print" disabled={!decide} onClick={() => act((x) => reopen(x, l.id, "reply"), "Reply reopened")}>Reopen reply</Button>
         </>
@@ -191,6 +208,7 @@ export function ReplyCard({ l, edit, decide }: { l: LeadRec; edit: boolean; deci
           )}
           <p className="print-only whitespace-pre-wrap text-sm">DRAFT, NOT APPROVED:{"\n"}{l.draft}</p>
           {l.draft.includes(CAL) && <p className="text-xs text-muted-foreground">Replace {CAL} before approving, or <Link href="/app/settings/" className="underline">set a scheduling link in Settings</Link>.</p>}
+          {l.draft.includes(SAMPLE_LINK) && <p className="text-xs text-muted-foreground">The booking link is a sample on the reserved .example domain: it opens no real calendar. <Link href="/app/settings/" className="underline">Change it in Settings</Link>.</p>}
           {err && <p role="alert" className="text-sm text-bad">{err}</p>}
           <div className="no-print flex flex-wrap gap-2">
             <Button disabled={!decide} onClick={approve}><CheckIcon />Approve reply</Button>
@@ -214,7 +232,7 @@ function CrmCard({ l, edit, decide }: { l: LeadRec; edit: boolean; decide: boole
       <h2>CRM record: needs your approval</h2>
       {l.crm ? (
         <>
-          <p className="flex flex-wrap items-center gap-2 text-sm"><Badge tone={l.crm.status === "approved" ? "ok" : "bad"}>{l.crm.status}</Badge>by {l.crm.by}, {l.crm.at.slice(0, 16).replace("T", " ")} UTC</p>
+          <p className="flex flex-wrap items-center gap-2 text-sm"><Badge tone={l.crm.status === "approved" ? "ok" : "bad"}>{l.crm.status}</Badge>by {l.crm.by}, {fmtWhen(l.crm.at)} UTC</p>
           <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[8rem_1fr]">{[["Stage", r.stage], ["Owner", r.owner], ["Next step", r.nextStep], ["Notes", r.notes]].map(([k, v]) => <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="break-words">{v}</dd></div>)}</dl>
           <div className="no-print flex flex-wrap gap-2">
             {l.crm.status === "approved" && <Button variant="outline" onClick={() => download(`leadlens-${l.id}.json`, "application/json", toJson([r]))}>Download JSON</Button>}
@@ -227,7 +245,7 @@ function CrmCard({ l, edit, decide }: { l: LeadRec; edit: boolean; decide: boole
             <Field label="Stage"><select className={inputCls} disabled={!edit} value={r.stage} onChange={(e) => set({ stage: e.target.value })}>{STAGES.map((x) => <option key={x}>{x}</option>)}</select></Field>
             <Field label="Owner"><select className={inputCls} disabled={!edit} value={l.owner} onChange={(e) => set({ owner: e.target.value })}>{Array.from(new Set([...owners(s.members), l.owner])).map((x) => <option key={x}>{x}</option>)}</select></Field>
           </div>
-          <Field label="Next step"><input className={inputCls} readOnly={!edit} maxLength={200} value={r.nextStep} onChange={(e) => set({ nextStep: e.target.value })} /></Field>
+          <Field label="Next step"><textarea className={`${inputCls} grow-field resize-none`} rows={2} readOnly={!edit} maxLength={200} value={r.nextStep} onChange={(e) => set({ nextStep: e.target.value.replace(/\n/g, " ") })} /></Field>
           <Field label="Notes"><textarea className={`${inputCls} min-h-20`} readOnly={!edit} maxLength={300} value={r.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
           <div className="no-print flex flex-wrap gap-2">
             <Button disabled={!decide} onClick={() => act((x) => decideCrm(x, l.id, "approved"), "CRM record approved. Find it in History.")}><CheckIcon />Approve CRM record</Button>

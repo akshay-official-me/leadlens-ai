@@ -26,6 +26,10 @@
   --font-display: var(--font-instrument), Georgia, serif;
   --font-mono: var(--font-plex-mono), ui-monospace, monospace;
 }
+/* Native controls (checkboxes, selects, scrollbars) follow the surface they sit on. */
+:root { color-scheme: light; accent-color: var(--primary); }
+.dark, .rail { color-scheme: dark; }
+.rail { accent-color: var(--primary); }
 body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); }
 h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 400; letter-spacing: 0; }
 h2 { font-size: 1.4rem; line-height: 1.2; }
@@ -60,10 +64,11 @@ textarea.grow-field { field-sizing: content; }
 .score-track { background: var(--s-track); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 /* Queue-first split view: ranked list on the instrument surface, verdict on paper. */
 @media (min-width: 1024px) { .split { display: grid; grid-template-columns: minmax(25rem, 31rem) minmax(0, 1fr); height: calc(100dvh - 4rem); } .split > * { overflow-y: auto; min-height: 0; position: relative; } }
-@media (max-width: 1023px) { [data-toasts] { bottom: 4.75rem !important; } }
+@media (max-width: 1023px) { [data-toasts] { bottom: 4.75rem !important; } body:has([data-pinned]) [data-toasts] { bottom: 8.75rem !important; } }
 .print-only { display: none; }
 @media print {
   :root, .dark, .rail, .dark .rail { --sidebar: #fff; --background: #fff; --foreground: #000; --card: #fff; --muted: #f1f1f1; --muted-foreground: #333; --border: #999; --primary: #0b5a60; --accent: #2f45b5; --ok: #17673f; --bad: #a3153a; --warn: #744906; --warm: #744906; --info: #23378f; --ok-bg: #fff; --warn-bg: #fff; --bad-bg: #fff; --info-bg: #fff; }
+  :root, .dark, .rail { color-scheme: light; }
   .no-print, header, [data-toasts], .tabbar { display: none !important; }
   .print-only { display: block; }
   main { max-width: none !important; padding: 0 !important; }

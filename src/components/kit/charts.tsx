@@ -1,4 +1,5 @@
 "use client";
+import { fmtDay } from "@/lib/when";
 import { useEffect, useId, useRef } from "react";
 
 /** Small dependency-free SVG charts. Colours come from CSS tokens so light and dark are both designed. */
@@ -43,7 +44,7 @@ export function LineChart({ data, aLabel, bLabel, label }: { data: Pt[]; aLabel:
     <div ref={box} className="relative overflow-x-auto" tabIndex={0} role="region" aria-label={`${label}: chart, scrolls sideways on narrow screens`}>
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} className="h-auto w-full min-w-[560px]">
       {[0, 1, 2, 3, 4].map((i) => { const v = (nice / 4) * i; return <g key={i}><line x1={P.l} x2={W - P.r} y1={y(v)} y2={y(v)} stroke="var(--border)" strokeWidth="1" /><text x={P.l - 6} y={y(v) + 4} textAnchor="end" fontSize="12" fill="var(--muted-foreground)">{v}</text></g>; })}
-      {data.map((d, i) => (i % 2 === 0 || data.length < 8) && <text key={d.x} x={x(i)} y={H - 8} textAnchor="middle" fontSize="12" fill="var(--muted-foreground)">{d.x.slice(5)}</text>)}
+      {data.map((d, i) => (i % 2 === 0 || data.length < 8) && <text key={d.x} x={x(i)} y={H - 8} textAnchor="middle" fontSize="12" fill="var(--muted-foreground)">{fmtDay(d.x)}</text>)}
       {bLabel && <path d={path("b")} fill="none" stroke="var(--accent)" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />}
       <path d={path("a")} fill="none" stroke="var(--primary)" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
       {last && <><circle cx={x(data.length - 1)} cy={y(last.a)} r="3.5" fill="var(--primary)" /><text x={x(data.length - 1) + 9} y={ya + 4 + (aFirst ? -gap : gap)} fontSize="13" fontWeight="600" fill="var(--primary)">{aLabel} {last.a}</text></>}

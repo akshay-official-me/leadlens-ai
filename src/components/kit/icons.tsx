@@ -14,13 +14,13 @@ export const FormIcon = (p: SVGProps<SVGSVGElement>) => <svg {...base} {...p}><r
 export function ScoreDial({ total, label }: { total: number; label: string }) {
   const r = 52, c = 2 * Math.PI * r, len = (Math.max(0, Math.min(100, total)) / 100) * c;
   return (
-    <div className="relative mx-auto h-36 w-36" role="img" aria-label={label}>
+    <div className="relative mx-auto h-24 w-24 sm:h-36 sm:w-36" role="img" aria-label={label}>
       <svg viewBox="0 0 128 128" className="h-full w-full -rotate-90" aria-hidden>
         <circle cx="64" cy="64" r={r} fill="none" stroke="var(--muted)" strokeWidth="12" />
         {[0, 25, 50, 75].map((t) => <circle key={t} cx="64" cy="64" r={r + 9} fill="none" stroke="var(--border)" strokeWidth="2" strokeDasharray={`1.2 ${(2 * Math.PI * (r + 9)) / 4 - 1.2}`} strokeDashoffset={-((t / 100) * 2 * Math.PI * (r + 9))} />)}
         <circle key={total} className="dial-arc" cx="64" cy="64" r={r} fill="none" stroke="var(--primary)" strokeWidth="12" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c - len} style={{ "--len": c, "--off": c - len } as React.CSSProperties} />
       </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center"><span className="num text-4xl font-medium leading-none">{total}</span><span className="num mt-1 text-[11px] uppercase tracking-widest text-muted-foreground">of 100</span></div>
+      <div className="absolute inset-0 flex flex-col items-center justify-center"><span className="num text-3xl font-medium leading-none sm:text-4xl">{total}</span><span className="num mt-1 text-[10px] sm:text-[11px] uppercase tracking-widest text-muted-foreground">of 100</span></div>
     </div>
   );
 }
