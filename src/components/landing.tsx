@@ -21,7 +21,7 @@ const FEATURES = [
 
 export function Landing() {
   return (
-    <SiteShell name="LeadLens AI" tagline="Lead scoring with human approval · portfolio demo" repo="https://github.com/akshay-official-me/leadlens-ai">
+    <SiteShell repo="https://github.com/akshay-official-me/leadlens-ai">
       <div className="space-y-12">
         <section className="hero grid items-center gap-8 rounded-md p-6 sm:p-8 lg:grid-cols-[1.1fr_1fr]" aria-labelledby="hero-h">
           <div className="min-w-0">
@@ -40,7 +40,7 @@ export function Landing() {
               {RANKED.slice(0, 5).map(({ l, r }, i) => (
                 <li key={l.id} className="grid grid-cols-[1.25rem_minmax(0,1fr)_2.5rem] items-center gap-x-3">
                   <span className="num muted text-xs">{i + 1}</span>
-                  <div className="min-w-0"><p className="truncate text-sm">{l.name}<span className="muted"> · {l.company || "no company"}</span></p>
+                  <div className="min-w-0"><p className="break-words text-sm leading-snug">{l.name}<span className="muted block sm:inline"><span className="hidden sm:inline"> · </span>{l.company || "no company"}</span></p>
                     <div className="mt-1 flex h-1.5 overflow-hidden rounded-sm" style={{ background: "var(--hero-line)" }} role="img" aria-label={`fit ${r.score.fit.points}, intent ${r.score.intent.points}, urgency ${r.score.urgency.points}`}>
                       <i style={{ width: `${r.score.fit.points}%`, background: "var(--signal)" }} /><i style={{ width: `${r.score.intent.points}%`, background: "#6fb7c2" }} /><i style={{ width: `${r.score.urgency.points}%`, background: "#dbe6ec" }} /></div></div>
                   <span className="num text-right text-lg">{r.score.total}</span>

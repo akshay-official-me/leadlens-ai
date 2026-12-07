@@ -10,7 +10,7 @@ export function ShareView() {
   const x = decodeShare(useSearchParams().get("d") ?? "");
   const home = <Link href="/" className="inline-flex min-h-11 items-center rounded-lg border border-border bg-card px-4 text-sm">About LeadLens</Link>;
   return (
-    <SiteShell name="LeadLens AI" tagline="Shared score summary · portfolio demo" repo="https://github.com/akshay-official-me/leadlens-ai">
+    <SiteShell repo="https://github.com/akshay-official-me/leadlens-ai">
       {!x ? <div className="space-y-4"><h1 className="text-3xl">Shared score</h1><Empty title="This share link cannot be read" body="It is incomplete or has been changed." action={home} /></div> : (
         <div className="mx-auto max-w-2xl space-y-4">
           <p className="rounded-md bg-muted p-3 text-sm"><strong>SAMPLE demo data, unverified.</strong> The content travels inside the link, so anyone can alter it. It is not signed, and no email address or message text is included.</p>
