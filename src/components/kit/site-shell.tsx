@@ -17,7 +17,7 @@ export function SiteShell({ repo, children }: { repo: string; children: ReactNod
             <span aria-hidden className="segments mt-1.5 flex h-1 w-full"><i className="w-2/5" style={{ background: "var(--s-fit)" }} /><i className="w-2/5" style={{ background: "var(--s-int)" }} /><i className="w-1/5" style={{ background: "var(--s-urg)" }} /></span>
           </Link>
           <nav aria-label="Site" className="flex items-center gap-1 sm:gap-2">
-            <Link href="/#how" className={`${link} max-md:hidden`}>The evidence</Link>
+            <Link href="/#how" className={`${link} max-md:hidden`}>Tiers and targets</Link>
             <a href={repo} target="_blank" rel="noopener noreferrer" className={link}><GitHubIcon /><span className="max-sm:sr-only">GitHub</span></a>
             <ThemeToggle />
             <Link href="/signin/" className="inline-flex min-h-11 items-center whitespace-nowrap rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground">Open demo</Link>

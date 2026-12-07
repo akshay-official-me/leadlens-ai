@@ -1,77 +1,109 @@
+"use client";
 import Link from "next/link";
+import { useState } from "react";
 import { SiteShell } from "@/components/kit/site-shell";
 import { Icon } from "@/components/kit/icons";
-import { AGENCY, LEADS } from "@/lib/data";
+import { AGENCY, DEFAULT_RULES, LEADS } from "@/lib/data";
 import { demoRun } from "@/lib/agent";
 import { evidenceSegments } from "@/lib/score";
+import { TARGET_H } from "@/lib/queue";
 
-// Ranked by the same rules the app runs, so the page never shows a number that no lead has.
+// Everything on this page comes from the same rules the app runs, so it never shows a number that no lead has.
 const RANKED = LEADS.map((l) => ({ l, r: demoRun(l) })).sort((a, b) => b.r.score.total - a.r.score.total);
-const TOP = RANKED[0];
-const QUOTES = [...TOP.r.score.intent.items, ...TOP.r.score.urgency.items].flatMap((i) => (i.quote ? [i.quote] : []));
-const cta = "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-5 text-sm font-semibold";
-const FEATURES = [
-  ["filter", "Rules you can read", "Fit, intent and urgency out of 100, a reason for every point, and the matched words highlighted in the message."],
-  ["check", "Two separate approvals", "The reply and the CRM record are approved or rejected on their own. A reply with an unfilled placeholder cannot be approved."],
-  ["clock", "Reply targets by tier", "Hot, Warm and Cold leads carry sample reply targets, and the queue sorts by what is due."],
-  ["edit", "Preview before you change scoring", "Edit the ideal customer and thresholds and see which open leads would move before applying."],
-  ["download", "Take the data with you", "CSV and JSON exports, printable lead sheets and read-only share links."],
-  ["shield", "Honest about what is simulated", "No email is sent, no CRM is written and no company is looked up. Team, billing and integrations are labelled simulated."],
-];
+const PARTS = [["Fit", "fit", "var(--s-fit)"], ["Intent", "intent", "var(--s-int)"], ["Urgency", "urgency", "var(--s-urg)"]] as const;
+const { warmAt, hotAt } = DEFAULT_RULES;
+const BANDS = [
+  { tier: "Cold", range: `0 to ${warmAt - 1}`, color: "var(--muted-foreground)", order: "order-3" },
+  { tier: "Warm", range: `${warmAt} to ${hotAt - 1}`, color: "var(--warm)", order: "order-2" },
+  { tier: "Hot", range: `${hotAt} to 100`, color: "var(--ok)", order: "order-1" },
+] as const;
+const SKIPPED = RANKED.filter((x) => x.r.score.tier === "Not a lead");
+
+function ScoreSheet() {
+  const [at, setAt] = useState(0);
+  const { l, r } = RANKED[at];
+  const sc = r.score;
+  const quotes = [...sc.intent.items, ...sc.urgency.items].flatMap((i) => (i.quote ? [i.quote] : []));
+  return (
+    <div className="grid overflow-hidden rounded-md border border-border lg:grid-cols-[19rem_minmax(0,1fr)]">
+      <div className="rail bg-sidebar p-3">
+        <p className="num px-2 pb-2 text-[11px] uppercase tracking-widest text-muted-foreground">Sample queue · pick a lead</p>
+        <ol aria-label="Ranked sample leads">
+          {RANKED.map(({ l: x, r: y }, i) => (
+            <li key={x.id} className={i < 5 ? undefined : "max-lg:hidden"}>
+              <button type="button" aria-pressed={i === at} onClick={() => setAt(i)} className={`grid min-h-12 w-full grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-3 rounded-md border-l-[3px] px-2 py-1.5 text-left ${i === at ? "border-primary bg-muted" : "border-transparent hover:bg-muted"}`}>
+                <span className="min-w-0 break-words text-sm leading-snug">{x.name}<span className="block text-xs text-muted-foreground">{x.company || "no company"}</span></span>
+                <span className="num text-right text-lg">{y.score.total}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      </div>
+      <article aria-live="polite" aria-label={`Score sheet for ${l.name}`} className="min-w-0 bg-card p-4 sm:p-6">
+        <p className="num text-xs text-muted-foreground">Their message · {l.subject}</p>
+        <p className="mt-2 break-words text-base leading-relaxed">{evidenceSegments(l.body, quotes).map((x, i) => (x.hit ? <mark key={i} className="evidence">{x.text}</mark> : <span key={i}>{x.text}</span>))}</p>
+        {sc.disqualified && <p className="mt-4 rounded-md bg-muted p-3 text-sm">{sc.disqualified}</p>}
+        <table className="mt-5 w-full border-t-2 border-foreground text-sm">
+          <caption className="sr-only">Points for {l.name}</caption>
+          <thead className="sr-only"><tr><th>Part</th><th>Reason</th><th>Points</th></tr></thead>
+          {PARTS.map(([name, key, color]) => (
+            <tbody key={key} className="border-b border-border">
+              <tr><th scope="rowgroup" colSpan={2} className="pt-3 text-left font-semibold"><i aria-hidden className="score-track mr-2 inline-grid h-3.5 w-3.5 place-items-center rounded-sm align-[-2px]"><i className="block h-2 w-2" style={{ background: color }} /></i>{name}</th><td className="num pt-3 text-right font-medium">{sc[key].points}<span className="text-muted-foreground">/{sc[key].max}</span></td></tr>
+              {sc[key].items.map((i) => <tr key={i.label} className="align-baseline text-muted-foreground"><td colSpan={2} className="py-1 pr-3">{i.reason}</td><td className="num py-1 text-right">{i.points >= 0 ? "+" : ""}{i.points}</td></tr>)}
+              {!sc[key].items.length && <tr className="text-muted-foreground"><td colSpan={3} className="py-1">Nothing matched.</td></tr>}
+              <tr aria-hidden><td className="h-2" /></tr>
+            </tbody>
+          ))}
+          <tfoot><tr><th scope="row" colSpan={2} className="pt-3 text-left font-semibold">Total · {sc.tier}{sc.tier !== "Not a lead" && `, reply within ${TARGET_H[sc.tier]} h`}</th><td className="num pt-3 text-right text-3xl">{sc.total}</td></tr></tfoot>
+        </table>
+      </article>
+    </div>
+  );
+}
 
 export function Landing() {
   return (
     <SiteShell repo="https://github.com/akshay-official-me/leadlens-ai">
-      <div className="space-y-12">
-        <section className="hero grid items-center gap-8 rounded-md p-6 sm:p-8 lg:grid-cols-[1.1fr_1fr]" aria-labelledby="hero-h">
-          <div className="min-w-0">
-            <p className="num text-xs uppercase tracking-widest" style={{ color: "var(--signal)" }}>Sample data · {AGENCY}</p>
-            <h1 id="hero-h" className="mt-3 text-5xl leading-[1.02] sm:text-6xl">Know which lead to call first, <em>and why.</em></h1>
-            <p className="muted mt-4 max-w-md text-sm">An inbound lead workspace for a fictional agency. Each lead is scored with a reason for every point. A reply and a CRM record are drafted, and a person approves each before it counts.</p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <Link href="/signin/" className={cta} style={{ background: "var(--signal)", color: "#0a1004" }}>Open the live demo<Icon name="chevron" size={14} /></Link>
-              <a href="#how" className={cta} style={{ border: "1px solid var(--hero-line)" }}>See how it works</a>
+      <div className="space-y-14">
+        <section aria-labelledby="hero-h">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="max-w-2xl">
+              <h1 id="hero-h" className="text-4xl leading-[1.05] sm:text-5xl">Know which lead to call first, and why.</h1>
+              <p className="mt-3 text-sm text-muted-foreground">{AGENCY}, a fictional agency, scores every enquiry out of 100. Each point has a reason you can check against the words the person wrote.</p>
             </div>
-            <p className="num muted mt-3 text-[11px]">One click, no sign-up, no card.</p>
+            <Link href="/signin/" className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-5 text-sm font-semibold text-primary-foreground">Open the live demo<Icon name="chevron" size={14} /></Link>
           </div>
-          <div className="min-w-0">
-            <p className="num muted text-[11px] uppercase tracking-widest">Sample queue · ranked by the app&apos;s rules</p>
-            <ol className="mt-3 space-y-2.5" aria-label="Ranked sample leads">
-              {RANKED.slice(0, 5).map(({ l, r }, i) => (
-                <li key={l.id} className="grid grid-cols-[1.25rem_minmax(0,1fr)_2.5rem] items-center gap-x-3">
-                  <span className="num muted text-xs">{i + 1}</span>
-                  <div className="min-w-0"><p className="break-words text-sm leading-snug">{l.name}<span className="muted block sm:inline"><span className="hidden sm:inline"> · </span>{l.company || "no company"}</span></p>
-                    <div className="mt-1 flex h-1.5 overflow-hidden rounded-sm" style={{ background: "var(--hero-line)" }} role="img" aria-label={`fit ${r.score.fit.points}, intent ${r.score.intent.points}, urgency ${r.score.urgency.points}`}>
-                      <i style={{ width: `${r.score.fit.points}%`, background: "var(--signal)" }} /><i style={{ width: `${r.score.intent.points}%`, background: "#6fb7c2" }} /><i style={{ width: `${r.score.urgency.points}%`, background: "#dbe6ec" }} /></div></div>
-                  <span className="num text-right text-lg">{r.score.total}</span>
-                </li>
-              ))}
-            </ol>
-            <p className="num muted mt-3 flex flex-wrap gap-x-4 text-[11px]"><span><b style={{ color: "var(--signal)" }}>■</b> fit</span><span><b style={{ color: "#6fb7c2" }}>■</b> intent</span><span><b style={{ color: "#dbe6ec" }}>■</b> urgency</span></p>
-          </div>
+          <div className="mt-6"><ScoreSheet /></div>
         </section>
 
-        <section id="how" aria-labelledby="how-h" className="grid scroll-mt-4 gap-6 lg:grid-cols-2">
-          <div>
-            <h2 id="how-h" className="!text-3xl">The evidence is in the message</h2>
-            <p className="mt-2 max-w-md text-sm text-muted-foreground">This is the top sample lead. The highlighted words are the ones the intent and urgency rules matched, so a rep can check the score in seconds instead of trusting it.</p>
+        <section id="how" aria-labelledby="how-h" className="scroll-mt-4">
+          <h2 id="how-h" className="!text-3xl">The score sets the clock</h2>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Today&apos;s sample inbox on one 0 to 100 line. The tier decides how quickly a person should reply.</p>
+          <div className="mt-5 grid gap-y-5 sm:grid-cols-[40fr_30fr_30fr] sm:gap-x-1">
+            {BANDS.map((b) => (
+              <div key={b.tier} className={`min-w-0 sm:order-none ${b.order}`}>
+                <div aria-hidden className="h-2 rounded-sm" style={{ background: b.color }} />
+                <h3 className="mt-2 !font-sans text-sm font-semibold">{b.tier} <span className="num font-normal text-muted-foreground">{b.range}</span></h3>
+                <p className="num text-xs text-muted-foreground">reply within {TARGET_H[b.tier]} h</p>
+                <ul aria-label={`${b.tier} sample leads`} className="mt-2 divide-y divide-border border-y border-border">
+                  {RANKED.filter((x) => x.r.score.tier === b.tier).map(({ l, r }) => <li key={l.id} className="flex justify-between gap-2 py-1.5 text-sm"><span className="min-w-0 break-words">{l.name}</span><span className="num">{r.score.total}</span></li>)}
+                </ul>
+              </div>
+            ))}
           </div>
-          <figure className="min-w-0 rounded-xl border border-border bg-card p-5">
-            <figcaption className="num text-xs text-muted-foreground">{TOP.l.name} · score {TOP.r.score.total} · {TOP.r.score.tier} · sample</figcaption>
-            <p className="mt-2 whitespace-pre-wrap break-words text-sm">{evidenceSegments(TOP.l.body, QUOTES).map((x, i) => (x.hit ? <mark key={i} className="evidence">{x.text}</mark> : <span key={i}>{x.text}</span>))}</p>
-          </figure>
+          <p className="mt-4 text-sm text-muted-foreground">Kept off the line as not a sales lead: {SKIPPED.map((x) => `${x.l.name} (${x.l.subject.toLowerCase()})`).join("; ")}.</p>
         </section>
 
-        <section aria-labelledby="what-h">
-          <h2 id="what-h" className="!text-3xl">What is in the demo</h2>
-          <ul className="mt-4 grid gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-2 lg:grid-cols-3">
-            {FEATURES.map(([icon, title, body]) => <li key={title} className="bg-card p-5"><span className="text-primary"><Icon name={icon} /></span><h3 className="mt-2 text-xl">{title}</h3><p className="mt-1 text-sm text-muted-foreground">{body}</p></li>)}
-          </ul>
-        </section>
-
-        <section className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-border bg-card p-6">
-          <p className="max-w-xl text-sm">Replies in demo mode are fixed templates, not an LLM. With your own API key a model drafts the reply; the score stays rule-based.</p>
-          <Link href="/signin/" className={`${cta} bg-primary text-primary-foreground`}>Try it now</Link>
+        <section aria-labelledby="sign-h" className="border-t-2 border-foreground pt-5">
+          <h2 id="sign-h" className="!text-3xl">Nothing counts until a person signs it</h2>
+          <dl className="mt-3 divide-y divide-border text-sm">
+            {[
+              ["The reply", "Approve, edit or reject the draft. A draft with an unfilled placeholder cannot be approved."],
+              ["The CRM record", "Stage, owner and next step are approved separately from the reply."],
+              ["The rules", "Change the ideal customer or the thresholds and preview which open leads would move before applying."],
+              ["What is simulated", "No email is sent, no CRM is written and no company is looked up. Demo replies are fixed templates; with your own API key a model drafts them, and the score stays rule-based."],
+            ].map(([k, v]) => <div key={k} className="grid gap-1 py-3 sm:grid-cols-[12rem_1fr]"><dt className="font-semibold">{k}</dt><dd className="text-muted-foreground">{v}</dd></div>)}
+          </dl>
         </section>
       </div>
     </SiteShell>
